@@ -2013,5 +2013,34 @@
       "storage": "Fișiere stocate (octeți)",
       "calls": "Minutele participanților la apel"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Client autentificat",
+    "guestSession": "Sesiune de vizitator verificată",
+    "verifiedProduct": "Produs verificat",
+    "assignTo": "Atribuie către",
+    "assign": "Atribuie",
+    "bridgeQueued": "Salvat. Se așteaptă conexiunea cu serviciul de asistență.",
+    "actionRejected": "Acțiune respinsă. Reîncarcă cazul.",
+    "actionUnconfirmed": "Acțiune neconfirmată. Încearcă din nou aceeași acțiune.",
+    "title": "Asistență {brand}",
+    "market": "Piață",
+    "allMarkets": "Toate piețele",
+    "needsReply": "Necesită răspuns",
+    "claim": "Preia cazul",
+    "assignedToYou": "Atribuit ție",
+    "assigned": "Atribuit altui agent",
+    "unassigned": "Neatribuit",
+    "resolve": "Rezolvă",
+    "resolved": "Rezolvat",
+    "markWaiting": "Pune în așteptare",
+    "replyToCustomer": "Răspunde clientului",
+    "internalNote": "Notă internă",
+    "customer": "Client",
+    "staff": "Personal",
+    "system": "Sistem",
+    "website": "Site web",
+    "verifiedOrder": "Comandă verificată",
+    "retrySameAction": "Reîncearcă aceeași acțiune"
   }
 }

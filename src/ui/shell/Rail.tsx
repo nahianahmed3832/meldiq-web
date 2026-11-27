@@ -1,6 +1,6 @@
 import { useLocaleRender } from "../../i18n/Localized";
 import { text as uiText } from "../../i18n";
-import { CheckCheck, Compass, LogIn, MessageSquarePlus, Plus, Settings2, UsersRound } from "lucide-react";
+import { CheckCheck, Compass, LogIn, MessageSquarePlus, MessageSquareText, Plus, Settings2, UsersRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { useScrollStrip } from "../components/scrollStrip";
 import { type DragItem, useDragSort } from "../components/dragSort";
@@ -21,18 +21,32 @@ import { LookAvatar } from "../people/NameStyle";
 import { capCount } from "../unread";
 import { useT } from "../../i18n";
 import type { ShellDialog } from "./Shell";
+import { supportTitle } from "../support/SupportInbox";
 /**
  * The rail, top to bottom: the mascot (Home and messages: the DM list), the communities with their rolled-up unread
  * state, then round Create and Discover. Activity and Later live in the top bar and the sidebar (community-first brief
  * §G); their routes are unchanged. Phones show it on the Home tab beside the channels, as the Android app does (brief v4
  * §18), without the mascot and message bubbles: Messages is a tab there.
  */
-export function Rail({ orgId, section, onDialog }: { orgId: string | null; section: Section; onDialog: (d: ShellDialog) => void }) {
+export function Rail({
+  orgId,
+  section,
+  onDialog,
+  onSupport,
+  supportCount = 0,
+}: {
+  orgId: string | null;
+  section: Section;
+  onDialog: (d: ShellDialog) => void;
+  onSupport?: () => void;
+  supportCount?: number;
+}) {
   useLocaleRender();
   const orgs = useRailOrgs();
   // Unread DMs and people waiting for an answer to their connection request.
   const dms = useOrbit(unreadPeopleCount) + useIncomingRequestCount();
   const t = useT();
+  const supportLabel = supportTitle(t);
   const home = section === "dms" || section === "friends";
   const discovering = section === "discover";
   const homeLabel = `${t("rail_home")}${dms ? `, ${t("nav_unread", { n: dms })}` : ""}`;
@@ -119,6 +133,24 @@ export function Rail({ orgId, section, onDialog }: { orgId: string | null; secti
         )}
       </a>
       <RailDmBubbles />
+      {onSupport && (
+        <button
+          className="rail-round"
+          type="button"
+          title={supportLabel}
+          aria-label={supportCount ? `${supportLabel}, ${supportCount} · ${t("workspace.interface.unread_messages_5b1aa06")}` : supportLabel}
+          aria-haspopup="dialog"
+          onClick={onSupport}
+          style={{ position: "relative" }}
+        >
+          <MessageSquareText size={21} aria-hidden="true" />
+          {supportCount > 0 && (
+            <span className="count accent" aria-hidden="true" style={{ position: "absolute", insetInlineEnd: -2, bottom: -2 }}>
+              {capCount(supportCount)}
+            </span>
+          )}
+        </button>
+      )}
       <div className="rail-sep" />
       {orgs.length > 0 && (
         <div role="group" aria-label={t("rail_communities")} className="rail-orgs">

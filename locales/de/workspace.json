@@ -2013,5 +2013,34 @@
       "storage": "Gespeicherte Dateien (Bytes)",
       "calls": "Anrufteilnehmerprotokolle"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Angemeldeter Kunde",
+    "guestSession": "Bestätigte Gastsitzung",
+    "verifiedProduct": "Bestätigtes Produkt",
+    "assignTo": "Zuweisen an",
+    "assign": "Zuweisen",
+    "bridgeQueued": "Gespeichert. Warten auf die Support-Verbindung.",
+    "actionRejected": "Aktion abgelehnt. Vorgang aktualisieren.",
+    "actionUnconfirmed": "Aktion nicht bestätigt. Dieselbe Aktion erneut versuchen.",
+    "title": "{brand}-Kundendienst",
+    "market": "Markt",
+    "allMarkets": "Alle Märkte",
+    "needsReply": "Antwort erforderlich",
+    "claim": "Fall übernehmen",
+    "assignedToYou": "Ihnen zugewiesen",
+    "assigned": "Anderer Person zugewiesen",
+    "unassigned": "Nicht zugewiesen",
+    "resolve": "Als gelöst markieren",
+    "resolved": "Gelöst",
+    "markWaiting": "Auf wartend setzen",
+    "replyToCustomer": "Der Kundschaft antworten",
+    "internalNote": "Interne Notiz",
+    "customer": "Kundschaft",
+    "staff": "Team",
+    "system": "Systemmeldung",
+    "website": "Webseite",
+    "verifiedOrder": "Verifizierte Bestellung",
+    "retrySameAction": "Dieselbe Aktion erneut versuchen"
   }
 }

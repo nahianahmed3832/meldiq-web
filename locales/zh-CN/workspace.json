@@ -2013,5 +2013,34 @@
       "storage": "存储的文件(字节)",
       "calls": "通话参与者分钟"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "已登录客户",
+    "guestSession": "已验证的访客会话",
+    "verifiedProduct": "已验证的商品",
+    "assignTo": "分配给",
+    "assign": "分配",
+    "bridgeQueued": "已保存，正在等待客服连接。",
+    "actionRejected": "操作已被拒绝，请刷新工单。",
+    "actionUnconfirmed": "操作尚未确认，请重试同一操作。",
+    "title": "{brand} 客服",
+    "market": "市场",
+    "allMarkets": "所有市场",
+    "needsReply": "待回复",
+    "claim": "领取工单",
+    "assignedToYou": "已分配给你",
+    "assigned": "已分配给其他客服",
+    "unassigned": "未分配",
+    "resolve": "解决",
+    "resolved": "已解决",
+    "markWaiting": "标记为等待",
+    "replyToCustomer": "回复客户",
+    "internalNote": "内部备注",
+    "customer": "客户",
+    "staff": "客服人员",
+    "system": "系统",
+    "website": "网站",
+    "verifiedOrder": "已验证订单",
+    "retrySameAction": "重试同一操作"
   }
 }

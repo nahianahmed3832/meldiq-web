@@ -2013,5 +2013,34 @@
       "storage": "محفوظ فائلیں (بائٹس)",
       "calls": "کال شراکت دار"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "سائن ان شدہ گاہک",
+    "guestSession": "تصدیق شدہ مہمان سیشن",
+    "verifiedProduct": "تصدیق شدہ پروڈکٹ",
+    "assignTo": "ذمہ داری دیں",
+    "assign": "تفویض کریں",
+    "bridgeQueued": "محفوظ ہو گیا۔ معاونت کے رابطے کا انتظار ہے۔",
+    "actionRejected": "کارروائی مسترد ہو گئی۔ کیس تازہ کریں۔",
+    "actionUnconfirmed": "کارروائی کی تصدیق نہیں ہوئی۔ وہی کارروائی دوبارہ آزمائیں۔",
+    "title": "{brand} معاونت",
+    "market": "مارکیٹ",
+    "allMarkets": "تمام مارکیٹس",
+    "needsReply": "جواب درکار ہے",
+    "claim": "کیس اپنے نام کریں",
+    "assignedToYou": "آپ کو تفویض کیا گیا",
+    "assigned": "دوسرے نمائندے کو تفویض کیا گیا",
+    "unassigned": "غیر تفویض شدہ",
+    "resolve": "حل کریں",
+    "resolved": "حل ہو گیا",
+    "markWaiting": "انتظار میں رکھیں",
+    "replyToCustomer": "صارف کو جواب دیں",
+    "internalNote": "اندرونی نوٹ",
+    "customer": "صارف",
+    "staff": "عملہ",
+    "system": "نظام",
+    "website": "ویب سائٹ",
+    "verifiedOrder": "تصدیق شدہ آرڈر",
+    "retrySameAction": "اسی کارروائی کی دوبارہ کوشش کریں"
   }
 }

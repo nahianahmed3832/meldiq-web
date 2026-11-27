@@ -2013,5 +2013,34 @@
       "storage": "Lagrade filer (byte)",
       "calls": "Samtalsdeltagarprotokoll"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Inloggad kund",
+    "guestSession": "Verifierad gästsession",
+    "verifiedProduct": "Verifierad produkt",
+    "assignTo": "Tilldela till",
+    "assign": "Tilldela",
+    "bridgeQueued": "Sparat. Väntar på anslutning till supporten.",
+    "actionRejected": "Åtgärden avvisades. Uppdatera ärendet.",
+    "actionUnconfirmed": "Åtgärden har inte bekräftats. Försök med samma åtgärd igen.",
+    "title": "Kundtjänst hos {brand}",
+    "market": "Marknad",
+    "allMarkets": "Alla marknader",
+    "needsReply": "Behöver svar",
+    "claim": "Ta ärendet",
+    "assignedToYou": "Tilldelat dig",
+    "assigned": "Tilldelat en annan handläggare",
+    "unassigned": "Ej tilldelat",
+    "resolve": "Lös",
+    "resolved": "Löst",
+    "markWaiting": "Markera som väntande",
+    "replyToCustomer": "Svara kunden",
+    "internalNote": "Intern anteckning",
+    "customer": "Kund",
+    "staff": "Personal",
+    "system": "Systemmeddelande",
+    "website": "Webbplats",
+    "verifiedOrder": "Verifierad beställning",
+    "retrySameAction": "Försök med samma åtgärd igen"
   }
 }

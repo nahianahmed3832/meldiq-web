@@ -2013,5 +2013,34 @@
       "storage": "Berkas yang disimpan (byte)",
       "calls": "Menelepon peserta menit"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Pelanggan yang masuk",
+    "guestSession": "Sesi tamu terverifikasi",
+    "verifiedProduct": "Produk terverifikasi",
+    "assignTo": "Tugaskan kepada",
+    "assign": "Tugaskan",
+    "bridgeQueued": "Tersimpan. Menunggu koneksi dukungan.",
+    "actionRejected": "Tindakan ditolak. Muat ulang kasus.",
+    "actionUnconfirmed": "Tindakan belum dikonfirmasi. Coba lagi tindakan yang sama.",
+    "title": "Bantuan {brand}",
+    "market": "Pasar",
+    "allMarkets": "Semua pasar",
+    "needsReply": "Perlu balasan",
+    "claim": "Ambil kasus",
+    "assignedToYou": "Ditugaskan kepada Anda",
+    "assigned": "Ditugaskan kepada agen lain",
+    "unassigned": "Belum ditugaskan",
+    "resolve": "Selesaikan",
+    "resolved": "Selesai",
+    "markWaiting": "Tandai menunggu",
+    "replyToCustomer": "Balas pelanggan",
+    "internalNote": "Catatan internal",
+    "customer": "Pelanggan",
+    "staff": "Petugas",
+    "system": "Sistem",
+    "website": "Situs web",
+    "verifiedOrder": "Pesanan terverifikasi",
+    "retrySameAction": "Ulangi tindakan yang sama"
   }
 }

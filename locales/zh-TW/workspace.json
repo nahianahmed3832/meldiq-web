@@ -2013,5 +2013,34 @@
       "storage": "儲存的檔案(位元組)",
       "calls": "通話參與者分鐘"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "已登入顧客",
+    "guestSession": "已驗證的訪客工作階段",
+    "verifiedProduct": "已驗證的商品",
+    "assignTo": "指派給",
+    "assign": "指派",
+    "bridgeQueued": "已儲存，正在等待客服連線。",
+    "actionRejected": "操作已遭拒絕，請重新整理案件。",
+    "actionUnconfirmed": "操作尚未確認，請重試相同操作。",
+    "title": "{brand} 客服",
+    "market": "市場",
+    "allMarkets": "所有市場",
+    "needsReply": "待回覆",
+    "claim": "領取案件",
+    "assignedToYou": "已指派給你",
+    "assigned": "已指派給其他客服",
+    "unassigned": "未指派",
+    "resolve": "解決",
+    "resolved": "已解決",
+    "markWaiting": "標記為等待",
+    "replyToCustomer": "回覆客戶",
+    "internalNote": "內部備註",
+    "customer": "客戶",
+    "staff": "客服人員",
+    "system": "系統",
+    "website": "網站",
+    "verifiedOrder": "已驗證訂單",
+    "retrySameAction": "重試同一操作"
   }
 }

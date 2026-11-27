@@ -2,6 +2,26 @@
   "version": "0.76.1",
   "routes": [
     {
+      "method": "POST",
+      "path": "/v3/auth/legacy-link"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/auth/device"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v3/auth/session"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/auth/me"
+    },
+    {
+      "method": "POST",
+      "path": "/v3/realtime/grants"
+    },
+    {
       "method": "GET",
       "path": "/v2/profile-collectibles/categories"
     },
@@ -2016,6 +2036,30 @@
     {
       "method": "DELETE",
       "path": "/v2/connections/{provider}"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/griipbuddy-support/markets"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/griipbuddy-support/markets/{marketId}/cases"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}/actions"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}/read"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}/actions/{eventId}"
     },
     {
       "method": "GET",

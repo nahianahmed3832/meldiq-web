@@ -1,0 +1,21 @@
+.timeline {
+  max-height: min(34dvh, 21rem);
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.composer {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .timeline {
+    max-height: min(22dvh, 13rem);
+  }
+}

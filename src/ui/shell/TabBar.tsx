@@ -1,6 +1,6 @@
 import { useLocaleRender } from "../../i18n/Localized";
 import { text as uiText } from "../../i18n";
-import { AtSign, House } from "lucide-react";
+import { AtSign, House, MessageSquareText } from "lucide-react";
 import { useOrbit } from "../../application/orbit";
 import { navigate, type Section } from "../../application/router";
 import { mentionCount, unreadPeopleCount } from "../selectors";
@@ -8,13 +8,15 @@ import { useIncomingRequestCount } from "../people/connectionRequests";
 import { useT } from "../../i18n";
 import { capCount } from "../unread";
 import { LookAvatar } from "../people/NameStyle";
+import { supportTitle } from "../support/SupportInbox";
 /** Phones: the bottom tab bar (hidden inside a conversation, like the phone app). */
-export function TabBar({ section, hidden }: { section: Section; hidden: boolean }) {
+export function TabBar({ section, hidden, onSupport, supportCount = 0 }: { section: Section; hidden: boolean; onSupport?: () => void; supportCount?: number }) {
   useLocaleRender();
   // Unread DMs and people waiting for an answer to their connection request, as on the rail.
   const dms = useOrbit(unreadPeopleCount) + useIncomingRequestCount();
   const mentions = useOrbit(mentionCount);
   const t = useT();
+  const supportLabel = supportTitle(t);
   const me = useOrbit((s) => s.me);
   const photoRev = useOrbit((s) => (s.me ? s.users[s.me.userId]?.photoRev : null));
   const online = useOrbit((s) => s.connection === "online");
@@ -32,7 +34,7 @@ export function TabBar({ section, hidden }: { section: Section; hidden: boolean 
     },
   ];
   return (
-    <nav className={`tabbar${hidden ? " hidden" : ""}`} aria-label={uiText("workspace.interface.sections_9bae918")}>
+    <nav className={`tabbar${hidden ? " hidden" : ""}${onSupport ? " with-support" : ""}`} aria-label={uiText("workspace.interface.sections_9bae918")}>
       {tabs.map((t) => (
         <button
           key={t.key}
@@ -46,6 +48,22 @@ export function TabBar({ section, hidden }: { section: Section; hidden: boolean 
           {t.count > 0 && <span className="count accent">{capCount(t.count)}</span>}
         </button>
       ))}
+      {onSupport && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={supportCount ? `${supportLabel}, ${supportCount} · ${t("workspace.interface.unread_messages_5b1aa06")}` : supportLabel}
+          onClick={onSupport}
+        >
+          <MessageSquareText size={21} aria-hidden="true" />
+          {t("organization.interface.support_be91940")}
+          {supportCount > 0 && (
+            <span className="count accent" aria-hidden="true">
+              {capCount(supportCount)}
+            </span>
+          )}
+        </button>
+      )}
     </nav>
   );
 }

@@ -239,6 +239,9 @@
     background: var(--rail-panel, var(--surface));
     padding-bottom: env(safe-area-inset-bottom);
   }
+  .tabbar.with-support {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
   .tabbar button {
     display: grid;
     justify-items: center;

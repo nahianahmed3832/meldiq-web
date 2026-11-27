@@ -56,6 +56,8 @@ import { PHONE_LAYOUT } from "../../application/viewport";
 import { PlusRenewalNotice } from "../mojo/PlusRenewalNotice";
 import { PlusSupportNotice } from "../mojo/PlusSupportNotice";
 import { UserPanel } from "./UserPanel";
+import { SupportInbox } from "../support/SupportInbox";
+import { useStaffSupport } from "../support/useStaffSupport";
 const SettingsView = lazy(() => import("../settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 const WorkspaceView = lazy(() => import("../workspace/WorkspaceView").then((m) => ({ default: m.WorkspaceView })));
 const LobbyPage = lazy(() => import("../lobby/LobbyPage").then((m) => ({ default: m.LobbyPage })));
@@ -75,6 +77,9 @@ function usePhoneLayout(): boolean {
 export type ShellDialog =
   | {
       kind: "search";
+    }
+  | {
+      kind: "griipbuddySupport";
     }
   | {
       kind: "new";
@@ -312,6 +317,8 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
   // conversation have their own headers, so the top bar steps aside there.
   const phoneFrame = `${phoneList && section === "home" ? " phone-home" : ""}${phoneList || section === "settings" || (view.conversationId && !settings) ? " phone-bare" : ""}`;
   const ctx = useMemo(() => ({ open: (d: ShellDialog) => setDialog(d) }), []);
+  const support = useStaffSupport();
+  const openSupport = support.queue?.markets.length ? () => setDialog({ kind: "griipbuddySupport" }) : undefined;
   // "Log in with Meldiq" (API 0.65.0 batch B): the consent page stands alone, without the app around it.
   if (route.section === "oauth") return <ConsentPage />;
   let full = null;
@@ -348,7 +355,7 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
         <img src="/meldling-96.webp" width={18} height={18} alt="" draggable={false} />
         <span>{BRAND.name}</span>
       </div>
-      <Rail orgId={orgId} section={section} onDialog={ctx.open} />
+      <Rail orgId={orgId} section={section} onDialog={ctx.open} onSupport={phone ? undefined : openSupport} supportCount={support.count} />
       <div className={`workspace${settings ? "" : " with-sidebar"}`}>
         <TopBar onMenu={() => setDrawer((d) => !d)} onSearch={() => setDialog({ kind: "search" })} section={section} orgId={orgId} />
         <ConnectionBanner />
@@ -368,7 +375,12 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
           {full}
         </SettingsWindow>
       )}
-      <TabBar section={route.section} hidden={!!route.conversationId || route.section === "workspace" || (route.section === "settings" && route.settingsPage !== "you")} />
+      <TabBar
+        section={route.section}
+        hidden={!!route.conversationId || route.section === "workspace" || (route.section === "settings" && route.settingsPage !== "you")}
+        onSupport={openSupport}
+        supportCount={support.count}
+      />
       <Notices />
       {!phone && !settings && <UserPanel />}
       <PlusSupportNotice blocked={!!dialog || !!profile || drawer} />
@@ -376,6 +388,7 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
       <TabIndicators />
       <ConnectionRequestWatcher />
       <CallLayer />
+      {dialog?.kind === "griipbuddySupport" && openSupport && <SupportInbox support={support} onClose={() => setDialog(null)} />}
       {dialog?.kind === "search" && <SearchDialog orgId={orgId} onClose={() => setDialog(null)} />}
       {dialog?.kind === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "new" && <NewMessageDialog onClose={() => setDialog(null)} onNewGroup={() => setDialog({ kind: "newGroup" })} />}

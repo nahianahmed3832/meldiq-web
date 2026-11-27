@@ -2013,5 +2013,34 @@
       "storage": "Tập tin được lưu (bytes)",
       "calls": "Thời gian gọi"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Khách hàng đã đăng nhập",
+    "guestSession": "Phiên khách đã xác minh",
+    "verifiedProduct": "Sản phẩm đã xác minh",
+    "assignTo": "Giao cho",
+    "assign": "Giao",
+    "bridgeQueued": "Đã lưu. Đang chờ kết nối hỗ trợ.",
+    "actionRejected": "Thao tác bị từ chối. Hãy làm mới yêu cầu.",
+    "actionUnconfirmed": "Chưa xác nhận thao tác. Hãy thử lại cùng thao tác.",
+    "title": "Hỗ trợ {brand}",
+    "market": "Thị trường",
+    "allMarkets": "Tất cả thị trường",
+    "needsReply": "Cần phản hồi",
+    "claim": "Nhận yêu cầu",
+    "assignedToYou": "Đã giao cho bạn",
+    "assigned": "Đã giao cho nhân viên khác",
+    "unassigned": "Chưa phân công",
+    "resolve": "Giải quyết",
+    "resolved": "Đã giải quyết",
+    "markWaiting": "Đánh dấu đang chờ",
+    "replyToCustomer": "Trả lời khách hàng",
+    "internalNote": "Ghi chú nội bộ",
+    "customer": "Khách hàng",
+    "staff": "Nhân viên",
+    "system": "Hệ thống",
+    "website": "Trang web",
+    "verifiedOrder": "Đơn hàng đã xác minh",
+    "retrySameAction": "Thử lại cùng thao tác"
   }
 }

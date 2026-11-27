@@ -2013,5 +2013,34 @@
       "storage": "Przechowywane pliki (bajty)",
       "calls": "Protokół z rozmowy uczestnika"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Zalogowany klient",
+    "guestSession": "Zweryfikowana sesja gościa",
+    "verifiedProduct": "Zweryfikowany produkt",
+    "assignTo": "Przypisz do",
+    "assign": "Przypisz",
+    "bridgeQueued": "Zapisano. Oczekiwanie na połączenie z pomocą.",
+    "actionRejected": "Akcja odrzucona. Odśwież sprawę.",
+    "actionUnconfirmed": "Akcja niepotwierdzona. Ponów tę samą akcję.",
+    "title": "Pomoc {brand}",
+    "market": "Rynek",
+    "allMarkets": "Wszystkie rynki",
+    "needsReply": "Wymaga odpowiedzi",
+    "claim": "Przejmij sprawę",
+    "assignedToYou": "Przypisano do Ciebie",
+    "assigned": "Przypisano do innej osoby",
+    "unassigned": "Nieprzypisane",
+    "resolve": "Rozwiąż",
+    "resolved": "Rozwiązane",
+    "markWaiting": "Oznacz jako oczekujące",
+    "replyToCustomer": "Odpowiedz klientowi",
+    "internalNote": "Notatka wewnętrzna",
+    "customer": "Klient",
+    "staff": "Zespół",
+    "system": "Systemowy",
+    "website": "Witryna",
+    "verifiedOrder": "Zweryfikowane zamówienie",
+    "retrySameAction": "Ponów tę samą czynność"
   }
 }

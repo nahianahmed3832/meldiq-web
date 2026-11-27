@@ -2013,5 +2013,34 @@
       "storage": "Uložené soubory (bajtů)",
       "calls": "Zápisy z hovorů účastníků"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Přihlášený zákazník",
+    "guestSession": "Ověřená relace hosta",
+    "verifiedProduct": "Ověřený produkt",
+    "assignTo": "Přiřadit uživateli",
+    "assign": "Přiřadit",
+    "bridgeQueued": "Uloženo. Čeká se na spojení s podporou.",
+    "actionRejected": "Akce byla odmítnuta. Obnovte případ.",
+    "actionUnconfirmed": "Akce nebyla potvrzena. Opakujte stejnou akci.",
+    "title": "Podpora {brand}",
+    "market": "Trh",
+    "allMarkets": "Všechny trhy",
+    "needsReply": "Vyžaduje odpověď",
+    "claim": "Převzít případ",
+    "assignedToYou": "Přiřazeno vám",
+    "assigned": "Přiřazeno jinému pracovníkovi",
+    "unassigned": "Nepřiřazeno",
+    "resolve": "Vyřešit",
+    "resolved": "Vyřešeno",
+    "markWaiting": "Označit jako čekající",
+    "replyToCustomer": "Odpovědět zákazníkovi",
+    "internalNote": "Interní poznámka",
+    "customer": "Zákazník",
+    "staff": "Pracovníci",
+    "system": "Systém",
+    "website": "Web",
+    "verifiedOrder": "Ověřená objednávka",
+    "retrySameAction": "Zkusit stejnou akci znovu"
   }
 }

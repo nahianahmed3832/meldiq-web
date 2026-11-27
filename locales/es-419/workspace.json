@@ -2013,5 +2013,34 @@
       "storage": "Archivos almacenados (bytes)",
       "calls": "Minutos de participantes de llamadas"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "Cliente con sesión iniciada",
+    "guestSession": "Sesión de invitado verificada",
+    "verifiedProduct": "Producto verificado",
+    "assignTo": "Asignar a",
+    "assign": "Asignar",
+    "bridgeQueued": "Guardado. En espera de la conexión con soporte.",
+    "actionRejected": "Se rechazó la acción. Actualiza el caso.",
+    "actionUnconfirmed": "Acción sin confirmar. Vuelve a intentar la misma acción.",
+    "title": "Soporte de {brand}",
+    "market": "Mercado",
+    "allMarkets": "Todos los mercados",
+    "needsReply": "Requiere respuesta",
+    "claim": "Tomar caso",
+    "assignedToYou": "Asignado a ti",
+    "assigned": "Asignado a otro agente",
+    "unassigned": "Sin asignar",
+    "resolve": "Resolver",
+    "resolved": "Resuelto",
+    "markWaiting": "Marcar en espera",
+    "replyToCustomer": "Responder al cliente",
+    "internalNote": "Nota interna",
+    "customer": "Cliente",
+    "staff": "Personal",
+    "system": "Sistema",
+    "website": "Sitio web",
+    "verifiedOrder": "Pedido verificado",
+    "retrySameAction": "Reintentar la misma acción"
   }
 }

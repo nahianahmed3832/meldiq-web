@@ -2013,5 +2013,34 @@
       "storage": "সংরক্ষিত ফাইল (বাইট)",
       "calls": "কল অংশগ্রহণকারী মিনিট"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "সাইন ইন করা গ্রাহক",
+    "guestSession": "যাচাইকৃত অতিথি সেশন",
+    "verifiedProduct": "যাচাইকৃত পণ্য",
+    "assignTo": "যাকে দায়িত্ব দেবেন",
+    "assign": "দায়িত্ব দিন",
+    "bridgeQueued": "সংরক্ষিত। সহায়তা সংযোগের অপেক্ষায়।",
+    "actionRejected": "কাজটি প্রত্যাখ্যাত হয়েছে। কেসটি রিফ্রেশ করুন।",
+    "actionUnconfirmed": "কাজটি নিশ্চিত হয়নি। একই কাজ আবার চেষ্টা করুন।",
+    "title": "{brand} সহায়তা",
+    "market": "বাজার",
+    "allMarkets": "সব বাজার",
+    "needsReply": "উত্তর প্রয়োজন",
+    "claim": "কেস গ্রহণ করুন",
+    "assignedToYou": "আপনাকে বরাদ্দ করা হয়েছে",
+    "assigned": "অন্য প্রতিনিধিকে বরাদ্দ করা হয়েছে",
+    "unassigned": "বরাদ্দ হয়নি",
+    "resolve": "সমাধান করুন",
+    "resolved": "সমাধান হয়েছে",
+    "markWaiting": "অপেক্ষমাণ করুন",
+    "replyToCustomer": "গ্রাহককে উত্তর দিন",
+    "internalNote": "অভ্যন্তরীণ নোট",
+    "customer": "গ্রাহক",
+    "staff": "কর্মী",
+    "system": "সিস্টেম",
+    "website": "ওয়েবসাইট",
+    "verifiedOrder": "যাচাইকৃত অর্ডার",
+    "retrySameAction": "একই কাজ আবার চেষ্টা করুন"
   }
 }

@@ -2013,5 +2013,34 @@
       "storage": "الملفات المخزنة (بآلاف البايت)",
       "calls": "محاضر المكالمات"
     }
+  },
+  "supportInbox": {
+    "signedInCustomer": "عميل مسجّل الدخول",
+    "guestSession": "جلسة ضيف مؤكدة",
+    "verifiedProduct": "منتج مؤكّد",
+    "assignTo": "إسناد إلى",
+    "assign": "إسناد",
+    "bridgeQueued": "تم الحفظ. في انتظار اتصال الدعم.",
+    "actionRejected": "رُفض الإجراء. حدّث الحالة.",
+    "actionUnconfirmed": "لم يُؤكّد الإجراء. أعد محاولة الإجراء نفسه.",
+    "title": "دعم {brand}",
+    "market": "السوق",
+    "allMarkets": "جميع الأسواق",
+    "needsReply": "بحاجة إلى رد",
+    "claim": "تولّي الحالة",
+    "assignedToYou": "مسندة إليك",
+    "assigned": "مسندة إلى موظف آخر",
+    "unassigned": "غير مسندة",
+    "resolve": "حل الحالة",
+    "resolved": "تم الحل",
+    "markWaiting": "وضع علامة انتظار",
+    "replyToCustomer": "الرد على العميل",
+    "internalNote": "ملاحظة داخلية",
+    "customer": "العميل",
+    "staff": "الموظفون",
+    "system": "النظام",
+    "website": "الموقع الإلكتروني",
+    "verifiedOrder": "طلب تم التحقق منه",
+    "retrySameAction": "إعادة محاولة الإجراء نفسه"
   }
 }
