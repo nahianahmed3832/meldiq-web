@@ -2346,6 +2346,26 @@
     "system": "System",
     "website": "Website",
     "verifiedOrder": "Verified order",
-    "retrySameAction": "Retry same action"
+    "retrySameAction": "Retry same action",
+    "searchConversations": "Search conversations",
+    "conversations": "Conversations",
+    "allConversations": "All",
+    "unread": "Unread",
+    "accessRequired": "Your account needs access to a support market.",
+    "noConversations": "No conversations match this view.",
+    "selectConversation": "Select a customer conversation",
+    "caseDetails": "Case details",
+    "staffLabels": "Staff labels",
+    "labelsPlaceholder": "Separate labels with commas",
+    "invalidLabels": "Use up to 8 labels with 32 characters each.",
+    "replyAssigned": "This case is assigned to another agent.",
+    "replyResolved": "Reopen this case to reply to the customer.",
+    "openAttachment": "Open {name}",
+    "downloadAttachment": "Download",
+    "attachmentUnavailable": "Could not open this attachment. Try again.",
+    "invalidAttachment": "Choose a supported photo or video up to 50 MB.",
+    "addAttachment": "Attach a photo or video (up to 50 MB)",
+    "attachmentUploadFailed": "Could not upload this attachment. Try sending again.",
+    "uploadingAttachment": "Uploading attachment…"
   }
 }

@@ -85,7 +85,6 @@ function usePhoneLayout(): boolean {
 }
 export type ShellDialog =
   | { kind: "sparkAssistant" }
-  | { kind: "griipbuddySupport" }
   | {
       kind: "search";
     }
@@ -347,8 +346,9 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
   // conversation have their own headers, so the top bar steps aside there.
   const phoneFrame = `${phoneList && section === "home" ? " phone-home" : ""}${phoneList || section === "settings" || (view.conversationId && !settings) ? " phone-bare" : ""}`;
   const ctx = useMemo(() => ({ open: (d: ShellDialog) => setDialog(d) }), []);
-  const support = useStaffSupport();
-  const openSupport = support.queue?.markets.length ? () => setDialog({ kind: "griipbuddySupport" }) : undefined;
+  const supportRoute = section === "griipbuddy-support";
+  const support = useStaffSupport(supportRoute);
+  const openSupport = support.queue?.markets.length ? () => navigate({ section: "griipbuddy-support" }) : undefined;
   // "Log in with Meldiq" (API 0.65.0 batch B): the consent page stands alone, without the app around it.
   if (route.section === "oauth") return <ConsentPage />;
   if (welcome !== null && welcome >= 0 && engine.device.account) return <WelcomeFlow accountId={engine.device.account.id} stage={welcome} onFinish={(section) => navigate({ section })} />;
@@ -405,17 +405,26 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
         <span>{BRAND.name}</span>
       </div>
       <Rail orgId={orgId} section={section} onDialog={ctx.open} onSupport={phone ? undefined : openSupport} supportCount={support.count} />
-      <div className={`workspace${settings ? "" : " with-sidebar"}`}>
-        <TopBar menuOpen={drawer} onMenu={() => setDrawer((d) => !d)} onSearch={() => setDialog({ kind: "search" })} section={section} orgId={orgId} />
-        <ConnectionBanner />
-        <div className={`body${view.conversationId ? " has-conversation" : ""}${phoneList ? " phone-list" : " phone-main"}${settings ? " settings-mode" : ""}`}>
-          {!settings && <Sidebar orgId={orgId} section={section === "friends" ? "dms" : section} open={drawer} onDialog={ctx.open} />}
-          {drawer && !settings && <div className="sidebar-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
-          {main}
-          {!settings && view.conversationId && knownView && view.panel && <SidePanel route={view} />}
-          {!settings && view.conversationId && knownView && !view.panel && <DockedPeoplePanel conversationId={view.conversationId} route={view} />}
+      {supportRoute ? (
+        <div className="workspace">
+          <ConnectionBanner />
+          <div className="body">
+            <SupportInbox support={support} onExit={() => navigate({ section: "dms" })} />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={`workspace${settings ? "" : " with-sidebar"}`}>
+          <TopBar menuOpen={drawer} onMenu={() => setDrawer((d) => !d)} onSearch={() => setDialog({ kind: "search" })} section={section} orgId={orgId} />
+          <ConnectionBanner />
+          <div className={`body${view.conversationId ? " has-conversation" : ""}${phoneList ? " phone-list" : " phone-main"}${settings ? " settings-mode" : ""}`}>
+            {!settings && <Sidebar orgId={orgId} section={section === "friends" ? "dms" : section} open={drawer} onDialog={ctx.open} />}
+            {drawer && !settings && <div className="sidebar-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
+            {main}
+            {!settings && view.conversationId && knownView && view.panel && <SidePanel route={view} />}
+            {!settings && view.conversationId && knownView && !view.panel && <DockedPeoplePanel conversationId={view.conversationId} route={view} />}
+          </div>
+        </div>
+      )}
       {windowed && (
         <SettingsWindow
           label={route.section === "workspace" ? uiText("workspace.interface.value0_settings_5f9bb7e", { value0: orgName }) : l10n("settings.title")}
@@ -439,8 +448,11 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
       <TabIndicators />
       <ConnectionRequestWatcher />
       <CallLayer />
-      {dialog?.kind === "griipbuddySupport" && openSupport && <SupportInbox support={support} onClose={() => setDialog(null)} />}
-      {dialog?.kind === "sparkAssistant" && <Suspense fallback={null}><SparkAssistant onClose={() => setDialog(null)} /></Suspense>}
+      {dialog?.kind === "sparkAssistant" && (
+        <Suspense fallback={null}>
+          <SparkAssistant onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       {dialog?.kind === "search" && <SearchDialog orgId={orgId} onClose={() => setDialog(null)} />}
       {dialog?.kind === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "new" && <NewMessageDialog onClose={() => setDialog(null)} onNewGroup={() => setDialog({ kind: "newGroup" })} />}

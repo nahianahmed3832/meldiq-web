@@ -43,7 +43,7 @@ export function TabBar({ section, hidden, onSupport, supportCount = 0 }: { secti
       {onSupport && (
         <button
           type="button"
-          aria-haspopup="dialog"
+          aria-current={section === "griipbuddy-support" ? "page" : undefined}
           aria-label={supportCount ? `${supportLabel}, ${supportCount} · ${t("workspace.interface.unread_messages_5b1aa06")}` : supportLabel}
           onClick={onSupport}
         >

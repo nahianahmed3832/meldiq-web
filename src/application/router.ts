@@ -17,7 +17,7 @@ import { encodeLinkId, LEGACY_LINK_ID } from "./linkIds";
  */
 /** "friends" (2026-10-28): the Friends page, the Messages home on its own route (phones open it from the list). */
 /** "lobby" (community parity B): the selected community's lobby, its front page. */
-export type Section = ConversationSection | "settings" | "workspace" | "oauth";
+export type Section = ConversationSection | "settings" | "workspace" | "oauth" | "griipbuddy-support";
 /** "you": the phone's You tab, a list of the pages under your account card (desktop shows the profile page there). */
 export type SettingsPage =
   | "you"
@@ -94,7 +94,7 @@ export interface Route {
 /** Sections that take the whole page (no conversation list). */
 export const isFullPage = (s: Section): boolean => s === "settings" || s === "workspace";
 
-const SECTIONS: Section[] = ["home", "dms", "friends", "activity", "later", "discover", "settings", "workspace", "oauth", "lobby"];
+const SECTIONS: Section[] = ["home", "dms", "friends", "activity", "later", "discover", "settings", "workspace", "oauth", "lobby", "griipbuddy-support"];
 const PAGES: SettingsPage[] = [
   "you",
   "profile",
@@ -162,6 +162,7 @@ export function parseRoute(where: string): Route {
   const parts = path.split("/").filter(Boolean).map(safeDecode);
   const section = SECTIONS.includes(parts[0] as Section) ? (parts[0] as Section) : "home";
   const route: Route = { section, communityId: null, conversationId: null, panel: null, threadRoot: null, settingsPage: "profile", workspacePage: "overview" };
+  if (section === "griipbuddy-support") return route;
   const conversation = parseNumericConversationPath(path) ?? parseRawChannelPath(path);
   if (conversation) return { ...route, ...conversation };
   if (section === "settings") return { ...route, settingsPage: PAGES.includes(parts[1] as SettingsPage) ? (parts[1] as SettingsPage) : "profile" };
@@ -183,6 +184,7 @@ export function parseRoute(where: string): Route {
 
 /** The path of a route, for links and history. */
 export function routeHref(r: Partial<Route> & { section: Section }): string {
+  if (r.section === "griipbuddy-support") return "/griipbuddy-support";
   if (r.section === "settings") return `/settings/${r.settingsPage ?? "profile"}`;
   if (r.section === "workspace") return `/workspace/${r.workspacePage ?? "overview"}`;
   if (r.section === "oauth") return "/oauth/authorize";

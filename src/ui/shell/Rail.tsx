@@ -1,6 +1,6 @@
 import { useLocaleRender } from "../../i18n/Localized";
 import { text as uiText } from "../../i18n";
-import { CheckCheck, Compass, LogIn, MessageSquarePlus, MessageSquareText, Plus, UsersRound } from "lucide-react";
+import { CheckCheck, Compass, LogIn, MessageSquarePlus, Plus, UsersRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { useScrollStrip } from "../components/scrollStrip";
 import { type DragItem, useDragSort } from "../components/dragSort";
@@ -129,18 +129,17 @@ export function Rail({
           </span>
         )}
       </a>
-      <RailDmBubbles />
       {onSupport && (
         <button
           className="rail-round"
           type="button"
           title={supportLabel}
           aria-label={supportCount ? `${supportLabel}, ${supportCount} · ${t("workspace.interface.unread_messages_5b1aa06")}` : supportLabel}
-          aria-haspopup="dialog"
+          aria-current={section === "griipbuddy-support" ? "page" : undefined}
           onClick={onSupport}
           style={{ position: "relative" }}
         >
-          <MessageSquareText size={21} aria-hidden="true" />
+          <img src="/griipbuddy-support.png" width={36} height={36} alt="" draggable={false} />
           {supportCount > 0 && (
             <span className="count accent" aria-hidden="true" style={{ position: "absolute", insetInlineEnd: -2, bottom: -2 }}>
               {capCount(supportCount)}
@@ -148,6 +147,7 @@ export function Rail({
           )}
         </button>
       )}
+      <RailDmBubbles />
       <div className="rail-sep" />
       {orgs.length > 0 && (
         <div role="group" aria-label={t("rail_communities")} className="rail-orgs">

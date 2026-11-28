@@ -5,6 +5,16 @@ const marketPath = () => "/v2/griipbuddy-support/markets";
 export const GRIIPBUDDY_SUPPORT_FEATURE = "griipbuddy-support";
 
 const timestamp = z.union([z.string(), z.number()]);
+export const SUPPORT_ATTACHMENT_LIMIT = 50_000_000;
+const supportMediaTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"] as const;
+export const supportMediaAccept = supportMediaTypes.join(",");
+export const supportMediaType = z.enum(supportMediaTypes);
+const attachment = z.object({
+  id: z.uuid(),
+  contentType: supportMediaType,
+  size: z.number().int().positive().max(SUPPORT_ATTACHMENT_LIMIT),
+  name: z.string(),
+});
 const marketCases = z.object({
   cases: z.array(
     z.object({
@@ -22,12 +32,15 @@ const marketCases = z.object({
       identity: z.enum(["shopper", "guest", "unknown"]).optional(),
       assigneeName: z.string().nullish(),
       preview: z.string().nullish(),
+      customer: z.object({ displayName: z.string(), maskedContact: z.string().optional() }).optional(),
+      labels: z.array(z.string()).optional(),
     }),
   ),
 });
 const caseDetail = z.object({
   case: marketCases.shape.cases.element.extend({
     orderReference: z.string().nullish(),
+    orderStatus: z.string().nullish(),
     productName: z.string().nullish(),
     assignableStaff: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
     queuedActions: z.number().int().nonnegative().optional(),
@@ -41,18 +54,22 @@ const caseDetail = z.object({
         text: z.string(),
         createdAt: timestamp,
         delivery: z.enum(["accepted", "bridged", "delivered"]).optional(),
+        attachment: attachment.optional(),
       }),
     ),
   }),
 });
-const markets = z.object({ markets: z.array(z.string()), agentId: z.string() });
+const markets = z.object({ markets: z.array(z.string()), agentId: z.string(), attachmentsEnabled: z.boolean().optional() });
 
 export type SupportCase = z.infer<typeof marketCases>["cases"][number];
 export type SupportDetail = z.infer<typeof caseDetail>["case"];
+export type SupportAttachment = z.infer<typeof attachment>;
 export type SupportAction =
-  | { action: "reply" | "note"; text: string }
+  | { action: "reply"; text: string; attachmentId?: string }
+  | { action: "note"; text: string }
   | { action: "claim" }
   | { action: "assign"; assignTo: string; expectedRevision?: number }
+  | { action: "setLabels"; labels: string[]; expectedRevision?: number }
   | { action: "waiting" | "resolve" | "reopen"; expectedRevision?: number };
 export type SupportActionEvent = SupportAction & { eventId: string };
 const actionState = z.object({ state: z.enum(["pending", "bridged", "rejected"]) });
@@ -90,6 +107,19 @@ export async function supportCases(engine: Engine, marketId: string, signal?: Ab
 }
 
 const casePath = (marketId: string, caseId: string) => `${marketPath()}/${encodeURIComponent(marketId)}/cases/${encodeURIComponent(caseId)}`;
+const attachmentPath = (marketId: string, caseId: string, id: string) => `${casePath(marketId, caseId)}/attachments/${encodeURIComponent(id)}`;
+
+export async function uploadSupportAttachment(engine: Engine, marketId: string, caseId: string, id: string, file: File, signal?: AbortSignal) {
+  const path = `${attachmentPath(marketId, caseId, id)}?name=${encodeURIComponent(file.name)}`;
+  return (await engine.api.json("POST", path, z.object({ attachment }), { file, signal })).attachment;
+}
+
+export async function downloadSupportAttachment(engine: Engine, marketId: string, caseId: string, item: SupportAttachment, signal?: AbortSignal) {
+  const response = await engine.api.response(attachmentPath(marketId, caseId, item.id), { signal });
+  const blob = await response.blob();
+  if (blob.size !== item.size || blob.type !== item.contentType) throw new Error("Support attachment does not match the verified metadata");
+  return blob;
+}
 
 export async function supportDetail(engine: Engine, marketId: string, caseId: string, options: { before?: number; signal?: AbortSignal } = {}) {
   const query = options.before === undefined ? "" : `?before=${options.before}`;

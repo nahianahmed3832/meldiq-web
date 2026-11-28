@@ -2346,6 +2346,26 @@
     "system": "সিস্টেম",
     "website": "ওয়েবসাইট",
     "verifiedOrder": "যাচাইকৃত অর্ডার",
-    "retrySameAction": "একই কাজ আবার চেষ্টা করুন"
+    "retrySameAction": "একই কাজ আবার চেষ্টা করুন",
+    "searchConversations": "কথোপকথন খুঁজুন",
+    "conversations": "কথোপকথন",
+    "allConversations": "সব",
+    "unread": "অপঠিত",
+    "accessRequired": "আপনার অ্যাকাউন্টে সাপোর্ট মার্কেটের অনুমতি প্রয়োজন।",
+    "noConversations": "এই তালিকায় কোনো কথোপকথন নেই।",
+    "selectConversation": "একটি গ্রাহকের কথোপকথন বেছে নিন",
+    "caseDetails": "কেসের বিবরণ",
+    "staffLabels": "কর্মীদের লেবেল",
+    "labelsPlaceholder": "কমা দিয়ে লেবেল আলাদা করুন",
+    "invalidLabels": "প্রতিটি সর্বোচ্চ ৩২ অক্ষরের ৮টি পর্যন্ত লেবেল দিন।",
+    "replyAssigned": "এই কেসটি অন্য কর্মীর কাছে বরাদ্দ আছে।",
+    "replyResolved": "গ্রাহককে উত্তর দিতে কেসটি আবার খুলুন।",
+    "openAttachment": "{name} খুলুন",
+    "downloadAttachment": "ডাউনলোড করুন",
+    "attachmentUnavailable": "সংযুক্তিটি খোলা যায়নি। আবার চেষ্টা করুন।",
+    "invalidAttachment": "৫০ এমবি পর্যন্ত সমর্থিত ছবি বা ভিডিও বেছে নিন।",
+    "addAttachment": "ছবি বা ভিডিও সংযুক্ত করুন (৫০ এমবি পর্যন্ত)",
+    "attachmentUploadFailed": "সংযুক্তিটি আপলোড হয়নি। আবার পাঠানোর চেষ্টা করুন।",
+    "uploadingAttachment": "সংযুক্তি আপলোড হচ্ছে…"
   }
 }

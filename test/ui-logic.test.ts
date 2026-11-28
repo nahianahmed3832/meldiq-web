@@ -78,6 +78,14 @@ describe("routes", () => {
     expect(parseRoute("/dms/c/%E0%A4%A")).toMatchObject({ section: "dms", conversationId: null });
   });
 
+  it("keeps the support workspace outside the personal conversation routes", () => {
+    const origin = "https://web.meldiq.app";
+    expect(appHref("/griipbuddy-support", origin)).toBe("/griipbuddy-support");
+    expect(parseRoute("/griipbuddy-support/c/421813")).toMatchObject({ section: "griipbuddy-support", conversationId: null });
+    expect(routeHref({ section: "griipbuddy-support", conversationId: "421813" })).toBe("/griipbuddy-support");
+    expect(parseRoute("/dms/c/421813")).toMatchObject({ section: "dms", conversationId: "421813" });
+  });
+
   it("uses stable numeric channel, community and thread segments", () => {
     const origin = "https://web.meldiq.app";
     const conversationId = "c_jv7PeWWlEpJaFqy4OLGJGA";

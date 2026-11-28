@@ -4,17 +4,19 @@ import { text as uiText } from "../../i18n";
 import { GRIIPBUDDY_SUPPORT_FEATURE, supportCases, supportMarkets, type SupportCase } from "../../sync/griipBuddySupport";
 
 const POLL_MS = 25_000;
+const INBOX_POLL_MS = 6_000;
 export const isUnreadForStaff = (item: SupportCase, agentId: string) => Boolean(item.unread && (!item.assigneeId || item.assigneeId === agentId));
 type QueueState = {
   markets: string[];
   agentId: string;
+  attachmentsEnabled?: boolean;
   cases: SupportCase[];
   unavailableMarkets: string[];
 };
 
-export function useStaffSupport() {
+export function useStaffSupport(inInbox: boolean) {
   const engine = useEngine();
-  const enabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_FEATURE) ?? false);
+  const enabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_FEATURE));
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [scopeUnavailable, setScopeUnavailable] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -73,7 +75,7 @@ export function useStaffSupport() {
       void refresh();
     };
     reload();
-    const interval = window.setInterval(reload, POLL_MS);
+    const interval = window.setInterval(reload, inInbox ? INBOX_POLL_MS : POLL_MS);
     window.addEventListener("online", reload);
     document.addEventListener("visibilitychange", reload);
     return () => {
@@ -83,10 +85,11 @@ export function useStaffSupport() {
       window.removeEventListener("online", reload);
       document.removeEventListener("visibilitychange", reload);
     };
-  }, [enabled, refresh]);
+  }, [enabled, inInbox, refresh]);
 
   const current = enabled && queue?.agentId === engine.device.userId ? queue : null;
   return {
+    enabled,
     queue: current,
     refresh,
     scopeUnavailable,

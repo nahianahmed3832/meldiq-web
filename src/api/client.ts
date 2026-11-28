@@ -32,6 +32,7 @@ export interface Credentials {
 interface RequestOptions {
   body?: unknown;
   raw?: Uint8Array;
+  file?: Blob;
   auth?: boolean;
   signal?: AbortSignal;
   /** Lets the request finish while the page unloads (ending a call when the tab closes). */
@@ -97,7 +98,10 @@ export class ApiClient {
     }
     if (auth && token) headers.authorization = `Bearer ${token}`;
     let body: BodyInit | undefined;
-    if (opts.raw) {
+    if (opts.file) {
+      headers["content-type"] = opts.file.type || "application/octet-stream";
+      body = opts.file;
+    } else if (opts.raw) {
       headers["content-type"] = "application/octet-stream";
       body = new Uint8Array(opts.raw);
     } else if (opts.body !== undefined) {
