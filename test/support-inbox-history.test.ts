@@ -1,9 +1,71 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClient } from "../src/api/client";
+import { ApiClient, ApiError } from "../src/api/client";
 import type { Engine } from "../src/sync/engine";
-import { actOnSupportCall, downloadSupportAttachment, joinSupportCall, mergeSupportPage, readSupportCall, uploadSupportAttachment, type SupportDetail } from "../src/sync/griipBuddySupport";
+import {
+  actOnSupportCall,
+  downloadSupportAttachment,
+  expireStaffRead,
+  joinSupportCall,
+  mergeSupportPage,
+  readSupportCall,
+  reconcileStaffQueue,
+  uploadSupportAttachment,
+  type SupportCase,
+  type SupportDetail,
+} from "../src/sync/griipBuddySupport";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("releases a stalled read without clearing the next poll or expiring a cancelled read", () => {
+  vi.useFakeTimers();
+  const first = new AbortController();
+  const slot: { current: AbortController | null } = { current: first };
+  const expired = vi.fn();
+  expireStaffRead(slot, first, 100, expired);
+  vi.advanceTimersByTime(100);
+  expect(slot.current).toBe(null);
+  expect(first.signal.aborted).toBe(true);
+  expect(expired).toHaveBeenCalledTimes(1);
+
+  const replaced = new AbortController();
+  slot.current = replaced;
+  expireStaffRead(slot, replaced, 100, expired);
+  const next = new AbortController();
+  slot.current = next;
+  const clear = expireStaffRead(slot, next, 200, expired);
+  vi.advanceTimersByTime(100);
+  expect(slot.current).toBe(next);
+  expect(next.signal.aborted).toBe(false);
+  next.abort();
+  clear();
+  vi.advanceTimersByTime(100);
+  expect(expired).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("retains still-authorized cases on a transport fault and prunes denied markets or a previous agent", () => {
+  const bd: SupportCase = { id: "bd-case", marketId: "bd", channel: "website", status: "OPEN", assigneeId: "agent", updatedAt: 1 };
+  const sg: SupportCase = { ...bd, id: "sg-case", marketId: "sg" };
+  const scope = { markets: ["bd", "sg"], agentId: "agent" };
+  const fulfilled = (value: SupportCase[]): PromiseFulfilledResult<SupportCase[]> => ({ status: "fulfilled", value });
+  const failed = (reason: unknown): PromiseRejectedResult => ({ status: "rejected", reason });
+  const initial = reconcileStaffQueue(null, scope, [fulfilled([bd]), fulfilled([sg])]);
+  const changed = { ...bd, updatedAt: 2 };
+  const partial = reconcileStaffQueue(initial, scope, [fulfilled([changed]), failed(new ApiError(503, "unavailable", "offline"))]);
+  expect(partial.cases).toEqual([changed, sg]);
+  expect(partial.unavailableMarkets).toEqual(["sg"]);
+
+  const forbidden = reconcileStaffQueue(partial, scope, [fulfilled([changed]), failed(new ApiError(403, "forbidden", "denied"))]);
+  expect(forbidden.cases).toEqual([changed]);
+  expect(forbidden.markets).toEqual(["bd"]);
+  expect(reconcileStaffQueue(forbidden, scope).markets).toEqual(["bd"]);
+  expect(reconcileStaffQueue(forbidden, scope, [fulfilled([changed]), fulfilled([sg])]).markets).toEqual(["bd", "sg"]);
+  expect(reconcileStaffQueue(partial, { ...scope, markets: ["bd"] }).cases).toEqual([changed]);
+  expect(reconcileStaffQueue(partial, { ...scope, agentId: "different" }).cases).toEqual([]);
+});
 
 describe("staff support history", () => {
   it("retains newer delivery state and ignores a page whose cursor is no longer current", () => {

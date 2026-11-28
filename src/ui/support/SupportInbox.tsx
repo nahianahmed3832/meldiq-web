@@ -1,8 +1,8 @@
-import { ArrowLeft, MessageSquareText, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, Ellipsis, MessageSquareText, Paperclip, RefreshCw, Search, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useEngine } from "../../application/orbit";
-import { useLanguage, useT, type MessageKey, type Translate } from "../../i18n";
+import { useT, type MessageKey, type Translate } from "../../i18n";
 import {
   downloadSupportAttachment,
   mergeSupportPage,
@@ -21,7 +21,10 @@ import {
   type SupportDetail,
 } from "../../sync/griipBuddySupport";
 import type { StaffSupport } from "./useStaffSupport";
-import { shortWhen } from "../format";
+import { Avatar } from "../components/Avatar";
+import { Menu, useMenu, type MenuEntry } from "../components/Overlay";
+import { clock, dayLabel, sameDay, shortWhen } from "../format";
+import { Icon } from "../icons/Icon";
 import { SupportCallControls } from "./SupportCallControls";
 import styles from "./SupportInbox.module.css";
 
@@ -52,17 +55,12 @@ function customerName(t: Translate, entry: Pick<SupportCase, "customer" | "ident
   return entry.customer?.displayName || identityName(t, entry.identity);
 }
 
-function initials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0])
-    .join("")
-    .toLocaleUpperCase();
+function customerTone(id: string) {
+  return Number.parseInt(id.slice(0, 2), 16) || 0;
 }
 
 type QueueFilter = "open" | "unread" | "all";
+const PROFILE_ONLY_QUERY = "(max-width: 920px)";
 
 export function SupportInbox({ support, onExit }: { support: StaffSupport; onExit: () => void }) {
   const t = useT();
@@ -74,7 +72,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
   const queue = support.queue;
   const keyword = search.trim().toLocaleLowerCase();
   const effectiveMarket = queue?.markets.includes(market) ? market : "";
-  const queueUnavailable = support.scopeUnavailable || queue?.unavailableMarkets.some((id) => !effectiveMarket || id === effectiveMarket);
+  const queueUnavailable = support.scopeUnavailable || support.refreshUnavailable || queue?.unavailableMarkets.some((id) => !effectiveMarket || id === effectiveMarket);
   const selected =
     !support.scopeUnavailable && active && queue?.markets.includes(active.marketId) ? (queue.cases.find((item) => item.id === active.id && item.marketId === active.marketId) ?? active) : null;
   const cases =
@@ -83,30 +81,36 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
         (item) =>
           (!effectiveMarket || item.marketId === effectiveMarket) &&
           (filter === "unread" ? item.unread : filter === "all" || item.status !== "RESOLVED") &&
-          (!keyword || [customerName(t, item), item.customer?.maskedContact, item.preview, ...(item.labels ?? [])].some((part) => part?.toLocaleLowerCase().includes(keyword))),
+          (!keyword ||
+            [customerName(t, item), item.customer?.maskedContact, item.lastMessage?.text ?? item.preview, ...(item.labels ?? [])].some((part) => part?.toLocaleLowerCase().includes(keyword))),
       )
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()) ?? [];
 
   return (
     <section className={`main ${styles.workspace}`} aria-label={supportTitle(t)} data-has-case={selected ? true : undefined}>
-      <aside className={styles.queue} aria-labelledby="griip-support-heading">
+      <aside className={`sidebar ${styles.queue}`} aria-labelledby="griip-support-heading">
         <header className={styles.queueHeader}>
           <div className={styles.heading}>
-            <h1 id="griip-support-heading">{supportTitle(t)}</h1>
+            <h1 id="griip-support-heading" className="side-title">
+              {supportTitle(t)}
+            </h1>
             <button type="button" className="icon-btn" aria-label={t("messaging.collection_refresh")} onClick={() => void support.refresh()}>
               <RefreshCw size={17} aria-hidden="true" />
             </button>
           </div>
           {queue?.markets.length ? (
             <>
-              <input
-                className="input"
-                type="search"
-                aria-label={t("workspace.supportInbox.searchConversations")}
-                placeholder={t("workspace.supportInbox.searchConversations")}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
+              <div className={styles.listSearch}>
+                <Search size={16} aria-hidden="true" />
+                <input
+                  className="input"
+                  type="search"
+                  aria-label={t("workspace.supportInbox.searchConversations")}
+                  placeholder={t("workspace.supportInbox.searchConversations")}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
               <div className={styles.filters} role="group" aria-label={t("workspace.supportInbox.conversations")}>
                 <button type="button" className="btn" aria-pressed={filter === "open"} onClick={() => setFilter("open")}>
                   {t("workspace.discover_open_btn")}
@@ -158,15 +162,14 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
             const current = selected?.id === item.id && selected.marketId === item.marketId;
             const name = customerName(t, item);
             const updated = new Date(item.updatedAt);
+            const preview = item.lastMessage?.text || item.preview || t(statusLabel[item.status]);
             return (
               <li key={`${item.marketId}/${item.id}`}>
                 <button ref={current ? activeButton : undefined} type="button" className={styles.conversation} aria-current={current || undefined} onClick={() => setActive(item)}>
-                  <span className={styles.avatar} aria-hidden="true">
-                    {initials(name)}
-                  </span>
+                  <Avatar name={name} colorIndex={customerTone(item.id)} size={37} decorative />
                   <span className={styles.rowContent}>
                     <strong>{name}</strong>
-                    <span className={styles.preview}>{item.preview || t(statusLabel[item.status])}</span>
+                    <span className={styles.preview}>{item.lastMessage?.role === "AGENT" ? `${t(roleLabel.AGENT)}: ${preview}` : preview}</span>
                     {item.labels?.length ? <small>{item.labels.slice(0, 3).join(" · ")}</small> : null}
                   </span>
                   <span className={styles.rowMeta}>
@@ -278,9 +281,16 @@ function CaseView({
   onChange: () => Promise<void>;
 }) {
   const t = useT();
-  const language = useLanguage();
   const engine = useEngine();
+  const menu = useMenu();
   const [detail, setDetail] = useState<SupportDetail | null>(null);
+  const [profileOpen, setProfileOpen] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1120px)").matches);
+  const [profileOnlyWidth, setProfileOnlyWidth] = useState(() => typeof window !== "undefined" && window.matchMedia(PROFILE_ONLY_QUERY).matches);
+  const [callToolbar, setCallToolbar] = useState<HTMLDivElement | null>(null);
+  const [messageQuery, setMessageQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFocus, setSearchFocus] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [drafts, setDrafts] = useState({ reply: "", note: "" });
   const draft = drafts[mode];
@@ -293,16 +303,28 @@ function CaseView({
   const [uploading, setUploading] = useState(false);
   const [attachmentDraft, setAttachmentDraft] = useState<{ file: File; id: string } | null>(null);
   const [labelsDraft, setLabelsDraft] = useState<string | null>(null);
-  const [atLatest, setAtLatest] = useState(true);
   const [assignTo, setAssignTo] = useState("");
   const inFlight = useRef(false);
   const timeline = useRef<HTMLOListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const profileToggle = useRef<HTMLButtonElement>(null);
+  const profileClose = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const messageInput = useRef<HTMLTextAreaElement>(null);
   const uploadRequest = useRef<AbortController>(null);
   const seen = useRef("");
   const readThrough = useRef(0);
   const pinLatest = useRef(true);
   const prepend = useRef<{ height: number; first: string } | null>(null);
+  const threadHidden = profileOpen && profileOnlyWidth;
+
+  useEffect(() => {
+    const query = window.matchMedia(PROFILE_ONLY_QUERY);
+    const update = () => setProfileOnlyWidth(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
 
   const applyPage = useCallback((current: SupportDetail | null, next: SupportDetail, before?: number) => {
     const detail = mergeSupportPage(current, next, before);
@@ -371,36 +393,62 @@ function CaseView({
       window.removeEventListener("online", load);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [applyPage, complete, engine, entry.marketId, entry.id, onChange, pending, t]);
+  }, [applyPage, complete, engine, entry.marketId, entry.id, onChange, pending, refreshVersion, t]);
 
   const latestMessageId = detail?.messages.at(-1)?.id;
   useLayoutEffect(() => {
     const list = timeline.current;
-    if (!list) return;
+    if (threadHidden || !list) return;
     if (prepend.current && detail?.messages[0]?.id === prepend.current.first) {
       list.scrollTop += list.scrollHeight - prepend.current.height;
     } else if (pinLatest.current) list.scrollTop = list.scrollHeight;
     prepend.current = null;
-  }, [detail?.messages, latestMessageId]);
+  }, [detail?.messages, latestMessageId, threadHidden]);
+
+  const detailReady = detail !== null;
+  useLayoutEffect(() => {
+    const input = messageInput.current;
+    if (threadHidden || !detailReady || !input) return;
+    input.style.height = "0px";
+    input.style.height = `${input.scrollHeight}px`;
+  }, [draft, detailReady, threadHidden]);
 
   useEffect(() => {
-    if (!atLatest || !detail?.unread || document.visibilityState !== "visible") return;
+    const list = timeline.current;
+    if (threadHidden || !list || !detail?.unread) return;
     const message = detail.messages
       .slice()
       .reverse()
       .find((item) => item.role === "CUSTOMER" && item.visibility === "PUBLIC");
-    if (!message || seen.current === message.id) return;
-    seen.current = message.id;
-    void supportRead(engine, entry.marketId, entry.id, message.id)
-      .then(({ through }) => {
-        readThrough.current = Math.max(readThrough.current, through);
-        setDetail((current) => (current && (current.customerSequence ?? 0) <= through ? { ...current, unread: false } : current));
-        void onChange();
-      })
-      .catch(() => {
-        if (seen.current === message.id) seen.current = "";
-      });
-  }, [atLatest, detail, engine, entry.marketId, entry.id, onChange]);
+    if (!message) return;
+    const row = Array.from(list.querySelectorAll<HTMLElement>("[data-message-id]")).find((item) => item.dataset.messageId === message.id);
+    if (!row) return;
+    const markIfVisible = () => {
+      if (document.visibilityState !== "visible" || !list.getClientRects().length || seen.current === message.id) return;
+      const visible = list.getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      if (bounds.bottom <= visible.top || bounds.top >= visible.bottom) return;
+      seen.current = message.id;
+      void supportRead(engine, entry.marketId, entry.id, message.id)
+        .then(({ through }) => {
+          readThrough.current = Math.max(readThrough.current, through);
+          setDetail((current) => (current && (current.customerSequence ?? 0) <= through ? { ...current, unread: false } : current));
+          void onChange();
+        })
+        .catch(() => {
+          if (seen.current === message.id) seen.current = "";
+        });
+    };
+    markIfVisible();
+    list.addEventListener("scroll", markIfVisible, { passive: true });
+    document.addEventListener("visibilitychange", markIfVisible);
+    window.addEventListener("resize", markIfVisible);
+    return () => {
+      list.removeEventListener("scroll", markIfVisible);
+      document.removeEventListener("visibilitychange", markIfVisible);
+      window.removeEventListener("resize", markIfVisible);
+    };
+  }, [detail, engine, entry.marketId, entry.id, onChange, threadHidden]);
 
   const loadEarlier = async (before: number) => {
     setError(null);
@@ -454,6 +502,51 @@ function CaseView({
   const canSend = Boolean(draft.trim() || (mode === "reply" && attachmentsEnabled && attachmentDraft));
   const name = customerName(t, detail ?? entry);
   const contact = (detail ?? entry).customer?.maskedContact;
+  const color = customerTone(entry.id);
+  const keyword = messageQuery.trim().toLocaleLowerCase();
+  const matches = keyword ? (detail?.messages.filter((item) => [item.text, item.attachment?.name].some((value) => value?.toLocaleLowerCase().includes(keyword))) ?? []) : [];
+  const matchIds = new Set(matches.map(({ id }) => id));
+  const caseActions: MenuEntry[] = [
+    {
+      label: t("messaging.collection_refresh"),
+      icon: <RefreshCw size={16} />,
+      onSelect: () => {
+        setRefreshVersion((current) => current + 1);
+        void onChange();
+      },
+    },
+  ];
+  if (canClaim) caseActions.push({ label: t("workspace.supportInbox.claim"), disabled: !allowWorkflowAction, onSelect: () => act({ action: "claim" }) });
+  if (detail?.status === "RESOLVED") {
+    caseActions.push({ label: t("workspace.interface.reopen_a886d1d"), disabled: !allowWorkflowAction, onSelect: () => changeStatus("reopen") });
+  } else if (detail) {
+    if (detail.status !== "WAITING") caseActions.push({ label: t("workspace.supportInbox.markWaiting"), disabled: !allowWorkflowAction, onSelect: () => changeStatus("waiting") });
+    caseActions.push({ label: t("workspace.supportInbox.resolve"), disabled: !allowWorkflowAction, onSelect: () => changeStatus("resolve") });
+  }
+
+  function jumpToMatch(direction: 1 | -1) {
+    if (!matches.length) return;
+    const currentIndex = matches.findIndex(({ id }) => id === searchFocus);
+    const index = currentIndex === -1 && direction === -1 ? matches.length - 1 : (currentIndex + direction + matches.length) % matches.length;
+    const match = matches[index].id;
+    setSearchFocus(match);
+    pinLatest.current = false;
+    [...(timeline.current?.querySelectorAll<HTMLElement>("[data-message-id]") ?? [])].find((row) => row.dataset.messageId === match)?.scrollIntoView({ block: "center" });
+  }
+
+  function toggleProfile() {
+    if (profileOpen) {
+      closeProfile();
+      return;
+    }
+    setProfileOpen(true);
+    if (profileOnlyWidth) requestAnimationFrame(() => profileClose.current?.focus());
+  }
+
+  function closeProfile() {
+    setProfileOpen(false);
+    requestAnimationFrame(() => profileToggle.current?.focus());
+  }
 
   function selectAttachment(file: File) {
     if (!supportMediaType.safeParse(file.type).success || file.size === 0 || file.size > SUPPORT_ATTACHMENT_LIMIT) {
@@ -504,257 +597,441 @@ function CaseView({
   }
 
   return (
-    <div className={styles.thread}>
-      <header className={styles.threadHeader}>
-        <button type="button" className="icon-btn" aria-label={t("common.actions.back")} disabled={sending || uploading} onClick={onBack}>
-          <ArrowLeft size={19} aria-hidden="true" />
-        </button>
-        <span className={styles.avatar} aria-hidden="true">
-          {initials(name)}
-        </span>
-        <div>
-          <h2 ref={heading} tabIndex={-1}>
-            {name}
-          </h2>
-          <p className="muted">{[contact, entry.marketId.toUpperCase(), channelName(t, entry.channel), t(statusLabel[detail?.status ?? entry.status])].filter(Boolean).join(" · ")}</p>
-        </div>
-      </header>
-      {callsEnabled && detail && detail.assigneeId === agentId && detail.status !== "RESOLVED" && <SupportCallControls marketId={entry.marketId} caseId={entry.id} />}
-      <div className={styles.threadContent}>
-        {readError && (
-          <p role="status" className="banner danger">
-            {t("calls.reconnecting")}
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="banner danger">
-            {error}
-          </p>
-        )}
-        {pending && !sending && (
-          <button type="button" className="btn btn-primary" onClick={() => void send(pending)}>
-            {t("workspace.supportInbox.retrySameAction")}
+    <div className={styles.caseWorkspace} data-profile-open={profileOpen || undefined}>
+      <section className={"main conversation " + styles.thread} aria-label={name}>
+        <header className={"conv-head " + styles.threadHeader}>
+          <button type="button" className="icon-btn back" aria-label={t("common.actions.back")} disabled={sending || uploading} onClick={onBack}>
+            <ArrowLeft size={19} aria-hidden="true" />
           </button>
-        )}
-        {(queued || Boolean(detail?.queuedActions)) && (
-          <p role="status" className="banner">
-            {t("workspace.supportInbox.bridgeQueued")}
-          </p>
-        )}
-        {!detail && !readError && <p role="status">{t("common.status.loading")}</p>}
-        {detail && (
-          <>
-            <details className={styles.caseDetails}>
-              <summary>{t("workspace.supportInbox.caseDetails")}</summary>
-              <div className={styles.caseDetailsContent}>
-                <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-                  {canClaim && (
-                    <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => act({ action: "claim" })}>
-                      {t("workspace.supportInbox.claim")}
+          <Avatar name={name} colorIndex={color} size={34} decorative />
+          <div className="conv-title">
+            <h1 ref={heading} tabIndex={-1}>
+              <span className="ellipsis">{name}</span>
+            </h1>
+            <p className="ellipsis">{contact || [entry.marketId.toUpperCase(), channelName(t, entry.channel)].join(" · ")}</p>
+          </div>
+          <div ref={setCallToolbar} className={styles.headerCalls} />
+          <button
+            type="button"
+            ref={profileToggle}
+            className="icon-btn"
+            aria-label={t("workspace.supportInbox.caseDetails")}
+            title={t("workspace.supportInbox.caseDetails")}
+            aria-expanded={profileOpen}
+            aria-controls={profileOpen ? "griip-support-profile" : undefined}
+            onClick={toggleProfile}
+          >
+            <Icon name="navigation.profile" size={20} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t("workspace.supportInbox.moreCaseActions")}
+            title={t("workspace.supportInbox.moreCaseActions")}
+            aria-haspopup="menu"
+            aria-expanded={Boolean(menu.anchor)}
+            onClick={(event) => menu.open(event.currentTarget)}
+          >
+            <Ellipsis size={19} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={"icon-btn " + styles.searchToggle}
+            aria-label={t("workspace.supportInbox.searchLoaded")}
+            aria-expanded={searchOpen}
+            onClick={() => {
+              setSearchOpen(!searchOpen);
+              if (searchOpen) {
+                setMessageQuery("");
+                setSearchFocus(null);
+              } else requestAnimationFrame(() => searchInput.current?.focus());
+            }}
+          >
+            <Search size={18} aria-hidden="true" />
+          </button>
+          <form
+            className={styles.headerSearch}
+            data-open={searchOpen || undefined}
+            onSubmit={(event) => {
+              event.preventDefault();
+              jumpToMatch(1);
+            }}
+          >
+            <input
+              ref={searchInput}
+              className="input"
+              type="search"
+              aria-label={t("workspace.supportInbox.searchLoaded")}
+              placeholder={t("workspace.supportInbox.searchLoaded")}
+              value={messageQuery}
+              onChange={(event) => {
+                setMessageQuery(event.target.value);
+                setSearchFocus(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  setMessageQuery("");
+                  setSearchFocus(null);
+                } else if (event.key === "Enter" && event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  jumpToMatch(-1);
+                }
+              }}
+            />
+            <button type="submit" className="icon-btn" title={t("workspace.supportInbox.searchLoaded")} aria-label={t("workspace.supportInbox.searchLoaded")} disabled={matches.length === 0}>
+              <Search size={17} aria-hidden="true" />
+            </button>
+          </form>
+        </header>
+        {menu.anchor && <Menu anchor={menu.anchor} entries={caseActions} label={t("workspace.supportInbox.moreCaseActions")} onClose={menu.close} align="end" />}
+        {callsEnabled && detail && detail.assigneeId === agentId && detail.status !== "RESOLVED" && <SupportCallControls marketId={entry.marketId} caseId={entry.id} toolbar={callToolbar} />}
+        <div className={styles.threadContent}>
+          {readError && (
+            <p role="status" className="banner danger">
+              {t("calls.reconnecting")}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="banner danger">
+              {error}
+            </p>
+          )}
+          {pending && !sending && (
+            <button type="button" className="btn btn-primary" onClick={() => void send(pending)}>
+              {t("workspace.supportInbox.retrySameAction")}
+            </button>
+          )}
+          {(queued || Boolean(detail?.queuedActions)) && (
+            <p role="status" className="banner">
+              {t("workspace.supportInbox.bridgeQueued")}
+            </p>
+          )}
+          {!detail && !readError && <p role="status">{t("common.status.loading")}</p>}
+          {keyword && (
+            <p className={styles.searchStatus} role="status">
+              {t("workspace.supportInbox.loadedMatches", { count: matches.length })}
+            </p>
+          )}
+          {detail && (
+            <>
+              <ol
+                ref={timeline}
+                tabIndex={0}
+                aria-label={supportTitle(t)}
+                aria-live={loadingEarlier ? "off" : "polite"}
+                aria-relevant="additions"
+                className={"messages scroll " + styles.timeline}
+                onScroll={(event) => {
+                  const list = event.currentTarget;
+                  pinLatest.current = list.scrollHeight - list.scrollTop - list.clientHeight < 28;
+                }}
+              >
+                {detail.before && (
+                  <li className={styles.loadEarlier}>
+                    <button type="button" className="btn" disabled={loadingEarlier} onClick={() => void loadEarlier(detail.before!)}>
+                      {t(loadingEarlier ? "messaging.conv_restoring" : "messaging.interface.load_earlier_messages_33fd46b")}
                     </button>
-                  )}
-                  <small>
-                    {t(detail.assigneeId === agentId ? "workspace.supportInbox.assignedToYou" : detail.assigneeId ? "workspace.supportInbox.assigned" : "workspace.supportInbox.unassigned")}
-                    {assignedElsewhere && detail.assigneeName && ` · ${detail.assigneeName}`}
-                  </small>
-                  {detail.status === "RESOLVED" ? (
-                    <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => changeStatus("reopen")}>
-                      {t("workspace.interface.reopen_a886d1d")}
-                    </button>
-                  ) : (
-                    <>
-                      {detail.status !== "WAITING" && (
-                        <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => changeStatus("waiting")}>
-                          {t("workspace.supportInbox.markWaiting")}
-                        </button>
+                  </li>
+                )}
+                {detail.messages.map((item, index) => {
+                  const previous = detail.messages[index - 1];
+                  const time = new Date(item.createdAt).getTime();
+                  const prevTime = previous ? new Date(previous.createdAt).getTime() : NaN;
+                  const newDay = Number.isFinite(time) && !sameDay(time, prevTime);
+                  const showAuthor = newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility || time - prevTime > 5 * 60_000;
+                  const isInternal = item.visibility === "INTERNAL" && item.role !== "SYSTEM";
+                  const senderName = item.role === "CUSTOMER" ? name : isInternal ? t("workspace.supportInbox.internalNote") : supportTitle(t);
+                  return (
+                    <Fragment key={item.id}>
+                      {newDay && (
+                        <li className="day">
+                          <span>{dayLabel(time)}</span>
+                        </li>
                       )}
-                      <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => changeStatus("resolve")}>
-                        {t("workspace.supportInbox.resolve")}
+                      {item.role === "SYSTEM" ? (
+                        <li className={styles.systemMessage} data-message-id={item.id} data-search-hit={matchIds.has(item.id) || undefined} data-current-match={searchFocus === item.id || undefined}>
+                          {timelineText(t, item, detail.assignableStaff)}
+                        </li>
+                      ) : (
+                        <li
+                          className={"msg " + (showAuthor ? "first " : "") + styles.message}
+                          data-message-id={item.id}
+                          data-internal={isInternal || undefined}
+                          data-search-hit={matchIds.has(item.id) || undefined}
+                          data-current-match={searchFocus === item.id || undefined}
+                        >
+                          <div className="msg-gutter">
+                            {showAuthor ? (
+                              <Avatar
+                                name={senderName}
+                                colorIndex={item.role === "CUSTOMER" ? color : 4}
+                                size={36}
+                                photoUrl={item.role === "AGENT" ? "/griipbuddy-support.png" : undefined}
+                                decorative
+                              />
+                            ) : Number.isFinite(time) ? (
+                              <time dateTime={new Date(time).toISOString()}>{clock(time)}</time>
+                            ) : null}
+                          </div>
+                          <div className={styles.messageBody}>
+                            {showAuthor && (
+                              <div className="msg-head">
+                                <strong>{senderName}</strong>
+                                {Number.isFinite(time) && <time dateTime={new Date(time).toISOString()}>{clock(time)}</time>}
+                              </div>
+                            )}
+                            {item.text && <div className="msg-text">{item.text}</div>}
+                            {item.attachment && <CaseAttachment entry={entry} item={item.attachment} />}
+                            {item.role === "AGENT" && item.visibility === "PUBLIC" && item.delivery && (
+                              <small className={"msg-meta" + (item.delivery === "delivered" ? " read" : "")}>
+                                {t(
+                                  item.delivery === "delivered"
+                                    ? "messaging.interface.delivered_9061156"
+                                    : item.delivery === "bridged"
+                                      ? "messaging.interface.sent_c16bc82"
+                                      : "messaging.interface.queued_661ff40",
+                                )}
+                              </small>
+                            )}
+                          </div>
+                        </li>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </ol>
+              <form
+                className={"composer-wrap " + styles.composerWrap}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitMessage();
+                }}
+              >
+                <div className={styles.composeModes} role="group" aria-label={t("messaging.reply")}>
+                  <button type="button" aria-pressed={mode === "reply"} disabled={locked} onClick={() => setMode("reply")}>
+                    {t("workspace.supportInbox.replyToCustomer")}
+                  </button>
+                  <button type="button" aria-pressed={mode === "note"} disabled={locked} onClick={() => setMode("note")}>
+                    {t("workspace.supportInbox.internalNote")}
+                  </button>
+                </div>
+                {!allowCompose && (
+                  <div className={styles.composeNotice}>
+                    <p role="status" className="muted">
+                      {t(assignedElsewhere ? "workspace.supportInbox.replyAssigned" : "workspace.supportInbox.replyResolved")}
+                    </p>
+                    {detail.status === "RESOLVED" && allowWorkflowAction && (
+                      <button type="button" className="btn" onClick={() => changeStatus("reopen")}>
+                        {t("workspace.interface.reopen_a886d1d")}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {mode === "reply" && attachmentDraft && (
+                  <div className={styles.selectedAttachment}>
+                    <Paperclip size={16} aria-hidden="true" />
+                    <span className="ellipsis">{attachmentDraft.file.name}</span>
+                    {uploading && <small role="status">{t("workspace.supportInbox.uploadingAttachment")}</small>}
+                    <button type="button" className="icon-btn" disabled={locked} aria-label={t("common.actions.remove")} onClick={() => setAttachmentDraft(null)}>
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                <div className={"composer " + styles.composer} data-note={mode === "note" || undefined}>
+                  {mode === "reply" && attachmentsEnabled && (
+                    <>
+                      <input
+                        ref={fileInput}
+                        hidden
+                        type="file"
+                        accept={supportMediaAccept}
+                        disabled={locked || !allowCompose}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) selectAttachment(file);
+                          event.target.value = "";
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={t("workspace.supportInbox.addAttachment")}
+                        title={t("workspace.supportInbox.addAttachment")}
+                        disabled={locked || !allowCompose}
+                        onClick={() => fileInput.current?.click()}
+                      >
+                        <Paperclip size={19} aria-hidden="true" />
                       </button>
                     </>
                   )}
-                </div>
-                {!assignedElsewhere && detail.status !== "RESOLVED" && detail.assignableStaff?.some((staff) => staff.id !== agentId) && (
-                  <form
-                    className="row"
-                    style={{ gap: 8, flexWrap: "wrap" }}
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (assignTo && !locked) act({ action: "assign", assignTo, expectedRevision: detail.revision });
+                  <textarea
+                    ref={messageInput}
+                    id="griip-support-message"
+                    rows={1}
+                    maxLength={2000}
+                    aria-label={t(mode === "note" ? "workspace.supportInbox.internalNote" : "workspace.supportInbox.replyToCustomer")}
+                    placeholder={mode === "note" ? t("workspace.supportInbox.internalNote") : t("workspace.supportInbox.messageCustomer", { name })}
+                    value={draft}
+                    disabled={locked || !allowCompose}
+                    onChange={(event) => setDrafts((current) => ({ ...current, [mode]: event.target.value }))}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                        event.preventDefault();
+                        void submitMessage();
+                      }
                     }}
+                  />
+                  <button
+                    type="submit"
+                    className="send-btn"
+                    aria-label={t(uploading ? "workspace.supportInbox.uploadingAttachment" : sending ? "common.status.loading" : mode === "note" ? "common.actions.save" : "messaging.send")}
+                    title={t(mode === "note" ? "common.actions.save" : "messaging.send")}
+                    disabled={!canSend || locked || !allowCompose}
                   >
-                    <label htmlFor="griip-support-assignee">{t("workspace.supportInbox.assignTo")}</label>
-                    <select id="griip-support-assignee" className="input grow" value={assignTo} disabled={locked} onChange={(event) => setAssignTo(event.target.value)}>
-                      <option value="">{t("workspace.supportInbox.staff")}</option>
-                      {detail.assignableStaff
-                        .filter((staff) => staff.id !== agentId)
-                        .map((staff) => (
-                          <option key={staff.id} value={staff.id}>
-                            {staff.name}
-                          </option>
-                        ))}
-                    </select>
-                    <button type="submit" className="btn" disabled={!assignTo || locked}>
-                      {t("workspace.supportInbox.assign")}
-                    </button>
-                  </form>
-                )}
-                {detail.productName && (
-                  <small>
-                    {t("workspace.supportInbox.verifiedProduct")} · {detail.productName}
-                  </small>
-                )}
-                {detail.orderReference && <small>{[t("workspace.supportInbox.verifiedOrder"), detail.orderReference, detail.orderStatus].filter(Boolean).join(" · ")}</small>}
-                {detail.labels && (
-                  <form
-                    className={styles.labels}
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (allowWorkflowAction && labelsDraft !== null) saveLabels();
-                    }}
-                  >
-                    <label htmlFor="griip-support-labels">{t("workspace.supportInbox.staffLabels")}</label>
-                    <div className={styles.labelList}>
-                      {detail.labels.map((label) => (
-                        <span key={label} className={styles.labelChip}>
-                          {label}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="row" style={{ gap: 8 }}>
-                      <input
-                        id="griip-support-labels"
-                        className="input grow"
-                        value={labelsDraft ?? detail.labels.join(", ")}
-                        placeholder={t("workspace.supportInbox.labelsPlaceholder")}
-                        disabled={!allowWorkflowAction}
-                        maxLength={272}
-                        onChange={(event) => setLabelsDraft(event.target.value)}
-                      />
-                      <button type="submit" className="btn" disabled={!allowWorkflowAction || labelsDraft === null}>
-                        {t("common.actions.save")}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            </details>
-            <ol
-              ref={timeline}
-              tabIndex={0}
-              aria-label={supportTitle(t)}
-              aria-live={loadingEarlier ? "off" : "polite"}
-              aria-relevant="additions"
-              className={styles.timeline}
-              onScroll={(event) => {
-                const list = event.currentTarget;
-                pinLatest.current = list.scrollHeight - list.scrollTop - list.clientHeight < 28;
-                setAtLatest(pinLatest.current);
-              }}
-            >
-              {detail.before && (
-                <li className={styles.loadEarlier}>
-                  <button type="button" className="btn" disabled={loadingEarlier} onClick={() => void loadEarlier(detail.before!)}>
-                    {t(loadingEarlier ? "messaging.conv_restoring" : "messaging.interface.load_earlier_messages_33fd46b")}
+                    <Icon name="communication.send" size={18} />
                   </button>
-                </li>
-              )}
-              {detail.messages.map((item) => (
-                <li key={item.id} className={styles.message} data-kind={item.role === "SYSTEM" ? "system" : item.visibility === "INTERNAL" ? "internal" : item.role === "AGENT" ? "agent" : "customer"}>
-                  <div className={styles.messageMeta}>
-                    <strong>{item.role === "CUSTOMER" ? name : t(item.visibility === "INTERNAL" && item.role !== "SYSTEM" ? "workspace.supportInbox.internalNote" : roleLabel[item.role])}</strong>
-                    <time dateTime={new Date(item.createdAt).toISOString()} style={{ fontSize: "0.75rem" }}>
-                      {new Date(item.createdAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}
-                    </time>
-                    {item.role === "AGENT" && item.visibility === "PUBLIC" && item.delivery && (
-                      <small>
-                        {t(
-                          item.delivery === "delivered"
-                            ? "messaging.interface.delivered_9061156"
-                            : item.delivery === "bridged"
-                              ? "messaging.interface.sent_c16bc82"
-                              : "messaging.interface.queued_661ff40",
-                        )}
-                      </small>
+                </div>
+              </form>
+            </>
+          )}
+        </div>
+      </section>
+      {profileOpen && (
+        <aside className={"panel profile-panel " + styles.profile} id="griip-support-profile" aria-label={t("workspace.supportInbox.caseDetails")}>
+          <div className="profile-panel-scroll scroll">
+            <div className={"profile-banner " + styles.profileBanner}>
+              <button ref={profileClose} type="button" className="icon-btn" aria-label={t("common.actions.close")} onClick={closeProfile}>
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="profile-panel-body">
+              <div className="profile-panel-avatar">
+                <Avatar name={name} colorIndex={color} size={76} decorative />
+              </div>
+              <h2 className="profile-panel-name">{name}</h2>
+              <p className="profile-handle">{contact || identityName(t, detail?.identity ?? entry.identity)}</p>
+              <dl className={styles.profileFacts}>
+                <div>
+                  <dt>{t("workspace.supportInbox.market")}</dt>
+                  <dd>
+                    {entry.marketId.toUpperCase()} · {channelName(t, entry.channel)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("workspace.supportInbox.caseStatus")}</dt>
+                  <dd>{t(statusLabel[detail?.status ?? entry.status])}</dd>
+                </div>
+                {detail?.productName && (
+                  <div>
+                    <dt>{t("workspace.supportInbox.verifiedProduct")}</dt>
+                    <dd>{detail.productName}</dd>
+                  </div>
+                )}
+                {detail?.orderReference && (
+                  <div>
+                    <dt>{t("workspace.supportInbox.verifiedOrder")}</dt>
+                    <dd>{[detail.orderReference, detail.orderStatus].filter(Boolean).join(" · ")}</dd>
+                  </div>
+                )}
+              </dl>
+              {detail && (
+                <>
+                  <div className={styles.profileSection}>
+                    <small className="muted">
+                      {t(detail.assigneeId === agentId ? "workspace.supportInbox.assignedToYou" : detail.assigneeId ? "workspace.supportInbox.assigned" : "workspace.supportInbox.unassigned")}
+                      {assignedElsewhere && detail.assigneeName && " · " + detail.assigneeName}
+                    </small>
+                    <div className={styles.workflowButtons}>
+                      {canClaim && (
+                        <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => act({ action: "claim" })}>
+                          {t("workspace.supportInbox.claim")}
+                        </button>
+                      )}
+                      {detail.status === "RESOLVED" ? (
+                        <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => changeStatus("reopen")}>
+                          {t("workspace.interface.reopen_a886d1d")}
+                        </button>
+                      ) : (
+                        <>
+                          {detail.status !== "WAITING" && (
+                            <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => changeStatus("waiting")}>
+                              {t("workspace.supportInbox.markWaiting")}
+                            </button>
+                          )}
+                          <button type="button" className="btn" disabled={!allowWorkflowAction} onClick={() => changeStatus("resolve")}>
+                            {t("workspace.supportInbox.resolve")}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {!assignedElsewhere && detail.status !== "RESOLVED" && detail.assignableStaff?.some((staff) => staff.id !== agentId) && (
+                      <form
+                        className={styles.profileForm}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          if (assignTo && allowWorkflowAction) act({ action: "assign", assignTo, expectedRevision: detail.revision });
+                        }}
+                      >
+                        <label htmlFor="griip-support-assignee">{t("workspace.supportInbox.assignTo")}</label>
+                        <div className={styles.profileFormRow}>
+                          <select id="griip-support-assignee" className="input grow" value={assignTo} disabled={locked} onChange={(event) => setAssignTo(event.target.value)}>
+                            <option value="">{t("workspace.supportInbox.staff")}</option>
+                            {detail.assignableStaff
+                              .filter((staff) => staff.id !== agentId)
+                              .map((staff) => (
+                                <option key={staff.id} value={staff.id}>
+                                  {staff.name}
+                                </option>
+                              ))}
+                          </select>
+                          <button type="submit" className="btn" disabled={!assignTo || locked}>
+                            {t("workspace.supportInbox.assign")}
+                          </button>
+                        </div>
+                      </form>
                     )}
                   </div>
-                  <div className={styles.bubble}>
-                    {item.text && <div>{timelineText(t, item, detail.assignableStaff)}</div>}
-                    {item.attachment && <CaseAttachment entry={entry} item={item.attachment} />}
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitMessage();
-              }}
-              className={styles.composer}
-            >
-              <div role="group" aria-label={t("messaging.reply")} className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                <button type="button" className={mode === "reply" ? "btn btn-primary" : "btn"} aria-pressed={mode === "reply"} disabled={locked} onClick={() => setMode("reply")}>
-                  {t("workspace.supportInbox.replyToCustomer")}
-                </button>
-                <button type="button" className={mode === "note" ? "btn btn-primary" : "btn"} aria-pressed={mode === "note"} disabled={locked} onClick={() => setMode("note")}>
-                  {t("workspace.supportInbox.internalNote")}
-                </button>
-              </div>
-              <label htmlFor="griip-support-message">{t(mode === "note" ? "workspace.supportInbox.internalNote" : "workspace.supportInbox.replyToCustomer")}</label>
-              {!allowCompose && (
-                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                  <p role="status" className="muted">
-                    {t(assignedElsewhere ? "workspace.supportInbox.replyAssigned" : "workspace.supportInbox.replyResolved")}
-                  </p>
-                  {detail.status === "RESOLVED" && allowWorkflowAction && (
-                    <button type="button" className="btn" onClick={() => changeStatus("reopen")}>
-                      {t("workspace.interface.reopen_a886d1d")}
-                    </button>
-                  )}
-                </div>
-              )}
-              <textarea
-                id="griip-support-message"
-                className="input"
-                rows={2}
-                maxLength={2000}
-                value={draft}
-                disabled={locked || !allowCompose}
-                onChange={(e) => setDrafts((current) => ({ ...current, [mode]: e.target.value }))}
-              />
-              <div className={styles.composeActions}>
-                {mode === "reply" && attachmentsEnabled && (
-                  <div className={styles.attachmentControls}>
-                    <label htmlFor="griip-support-upload">{t("workspace.supportInbox.addAttachment")}</label>
-                    <input
-                      id="griip-support-upload"
-                      type="file"
-                      accept={supportMediaAccept}
-                      disabled={locked || !allowCompose}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) selectAttachment(file);
-                        event.target.value = "";
+                  {detail.labels && (
+                    <form
+                      className={styles.profileForm}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (allowWorkflowAction && labelsDraft !== null) saveLabels();
                       }}
-                    />
-                    {attachmentDraft && (
-                      <div className={styles.selectedAttachment}>
-                        <span>{attachmentDraft.file.name}</span>
-                        <button type="button" className="btn" disabled={locked} onClick={() => setAttachmentDraft(null)}>
-                          {t("common.actions.remove")}
+                    >
+                      <label htmlFor="griip-support-labels">{t("workspace.supportInbox.staffLabels")}</label>
+                      {detail.labels.length > 0 && (
+                        <div className={styles.labelList}>
+                          {detail.labels.map((label) => (
+                            <span key={label} className={styles.labelChip}>
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className={styles.profileFormRow}>
+                        <input
+                          id="griip-support-labels"
+                          className="input grow"
+                          value={labelsDraft ?? detail.labels.join(", ")}
+                          placeholder={t("workspace.supportInbox.labelsPlaceholder")}
+                          disabled={!allowWorkflowAction}
+                          maxLength={272}
+                          onChange={(event) => setLabelsDraft(event.target.value)}
+                        />
+                        <button type="submit" className="btn" disabled={!allowWorkflowAction || labelsDraft === null}>
+                          {t("common.actions.save")}
                         </button>
                       </div>
-                    )}
-                  </div>
-                )}
-                <button type="submit" className="btn btn-primary" disabled={!canSend || locked || !allowCompose}>
-                  {t(uploading ? "workspace.supportInbox.uploadingAttachment" : sending ? "common.status.loading" : mode === "note" ? "common.actions.save" : "messaging.send")}
-                </button>
-              </div>
-            </form>
-          </>
-        )}
-      </div>
+                    </form>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

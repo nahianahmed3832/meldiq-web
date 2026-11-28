@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "../../api/client";
 import { useEngine, useOrbit } from "../../application/orbit";
 import { text as uiText } from "../../i18n";
-import { GRIIPBUDDY_SUPPORT_CALLS_FEATURE, GRIIPBUDDY_SUPPORT_FEATURE, supportCases, supportMarkets, type SupportCase } from "../../sync/griipBuddySupport";
+import {
+  expireStaffRead,
+  GRIIPBUDDY_SUPPORT_CALLS_FEATURE,
+  GRIIPBUDDY_SUPPORT_FEATURE,
+  reconcileStaffQueue,
+  supportCases,
+  supportMarkets,
+  type StaffSupportQueue,
+  type SupportCase,
+} from "../../sync/griipBuddySupport";
 
 const POLL_MS = 25_000;
 const INBOX_POLL_MS = 6_000;
 export const isUnreadForStaff = (item: SupportCase, agentId: string) => Boolean(item.unread && (!item.assigneeId || item.assigneeId === agentId));
-type QueueState = {
-  markets: string[];
-  agentId: string;
-  attachmentsEnabled?: boolean;
-  cases: SupportCase[];
-  unavailableMarkets: string[];
-};
-
 export function useStaffSupport(inInbox: boolean) {
   const engine = useEngine();
   const enabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_FEATURE));
   const callsEnabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_CALLS_FEATURE) === true);
-  const [queue, setQueue] = useState<QueueState | null>(null);
+  const [queue, setQueue] = useState<StaffSupportQueue | null>(null);
   const [scopeUnavailable, setScopeUnavailable] = useState(false);
+  const [refreshUnavailable, setRefreshUnavailable] = useState(false);
   const request = useRef<AbortController | null>(null);
   const observed = useRef(new Map<string, Map<string, { sequence: number; assignedHere: boolean }>>());
   const refresh = useCallback(async () => {
@@ -27,12 +30,52 @@ export function useStaffSupport(inInbox: boolean) {
     request.current?.abort();
     const attempt = new AbortController();
     request.current = attempt;
+    const revokeScope = () => {
+      setScopeUnavailable(true);
+      setRefreshUnavailable(false);
+      setQueue(null);
+      observed.current.clear();
+    };
+    const clearDeadline = expireStaffRead(request, attempt, 18_000, () => setRefreshUnavailable(true));
     try {
       const scope = await supportMarkets(engine, attempt.signal);
-      const results = await Promise.allSettled(scope.markets.map((market) => supportCases(engine, market, attempt.signal)));
       if (attempt.signal.aborted) return;
-      const cases = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
-      const unavailableMarkets = scope.markets.filter((_, index) => results[index]?.status === "rejected");
+      if (scope.agentId !== engine.device.userId) {
+        revokeScope();
+        return;
+      }
+      // Apply authenticated scope changes before waiting for the independent market reads.
+      setScopeUnavailable(false);
+      setQueue((previous) => reconcileStaffQueue(previous, scope));
+      const results = await Promise.allSettled(
+        scope.markets.map(async (market) => {
+          try {
+            return await supportCases(engine, market, attempt.signal);
+          } catch (cause) {
+            if (!attempt.signal.aborted && cause instanceof ApiError) {
+              if (cause.status === 401) {
+                revokeScope();
+                request.current = null;
+                attempt.abort();
+              } else if (cause.status === 403) {
+                observed.current.delete(market);
+                setQueue((previous) =>
+                  previous?.agentId === scope.agentId
+                    ? {
+                        ...previous,
+                        markets: previous.markets.filter((id) => id !== market),
+                        cases: previous.cases.filter((item) => item.marketId !== market),
+                        blockedMarkets: [...new Set([...previous.blockedMarkets, market])],
+                      }
+                    : previous,
+                );
+              }
+            }
+            throw cause;
+          }
+        }),
+      );
+      if (attempt.signal.aborted) return;
       let hasNewMessage = false;
       for (const [index, result] of results.entries()) {
         if (result.status !== "fulfilled") continue;
@@ -58,15 +101,16 @@ export function useStaffSupport(inInbox: boolean) {
           hasNewMessage = true;
         observed.current.set(market, positions);
       }
-      setScopeUnavailable(false);
-      setQueue({ ...scope, cases, unavailableMarkets });
+      setRefreshUnavailable(false);
+      setQueue((previous) => reconcileStaffQueue(previous, scope, results));
       if (hasNewMessage) engine.notice("info", [uiText("workspace.supportInbox.title", { brand: "GriipBuddy" }), uiText("workspace.interface.unread_messages_5b1aa06")].join(" · "));
-    } catch {
+    } catch (cause) {
       if (!attempt.signal.aborted) {
-        setScopeUnavailable(true);
-        setQueue((previous) => previous && { ...previous, cases: [], unavailableMarkets: previous.markets });
+        if (cause instanceof ApiError && [401, 403].includes(cause.status)) revokeScope();
+        else setRefreshUnavailable(true);
       }
     } finally {
+      clearDeadline();
       if (request.current === attempt) request.current = null;
     }
   }, [enabled, engine]);
@@ -98,6 +142,7 @@ export function useStaffSupport(inInbox: boolean) {
     queue: current,
     refresh,
     scopeUnavailable,
+    refreshUnavailable,
     count: current?.cases.filter((item) => isUnreadForStaff(item, current.agentId)).length ?? 0,
   };
 }

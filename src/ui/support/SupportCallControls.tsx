@@ -1,16 +1,18 @@
 import { Room, RoomEvent, type Track } from "livekit-client";
+import { Phone, Video } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ApiError } from "../../api/client";
 import { useEngine, useOrbit } from "../../application/orbit";
 import { holdUpdates } from "../../application/updates";
 import { useT } from "../../i18n";
-import { actOnSupportCall, joinSupportCall, readSupportCall, type StaffSupportCall, type StaffSupportCallAction, type StaffSupportCallState } from "../../sync/griipBuddySupport";
+import { actOnSupportCall, expireStaffRead, joinSupportCall, readSupportCall, type StaffSupportCall, type StaffSupportCallAction, type StaffSupportCallState } from "../../sync/griipBuddySupport";
 import styles from "./SupportInbox.module.css";
 
 type CallTarget = { marketId: string; caseId: string };
 type CallEvent = StaffSupportCallAction & { eventId: string };
 
-export function SupportCallControls({ marketId, caseId }: CallTarget) {
+export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & { toolbar: HTMLElement | null }) {
   const engine = useEngine();
   const t = useT();
   const personalCall = useOrbit((state) => state.call.phase !== "idle");
@@ -30,6 +32,7 @@ export function SupportCallControls({ marketId, caseId }: CallTarget) {
     if (document.visibilityState !== "visible" || pendingRead.current || pendingAction.current) return;
     const controller = new AbortController();
     pendingRead.current = controller;
+    const clearDeadline = expireStaffRead(pendingRead, controller, 12_000);
     try {
       const result = await readSupportCall(engine, marketId, caseId, controller.signal);
       if (!controller.signal.aborted) setState(result);
@@ -38,6 +41,7 @@ export function SupportCallControls({ marketId, caseId }: CallTarget) {
         setState({ available: false, call: null });
       }
     } finally {
+      clearDeadline();
       if (pendingRead.current === controller) pendingRead.current = null;
     }
   }, [engine, marketId, caseId]);
@@ -111,57 +115,64 @@ export function SupportCallControls({ marketId, caseId }: CallTarget) {
 
   if (!state?.available) return null;
   const cannotStart = working || personalCall || !browserCanCall;
+  const startButtons = !active && !ringing && !retry && (
+    <>
+      <button className="icon-btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "audio" })} aria-label={t("calls.voiceCall")} title={t("calls.voiceCall")}>
+        <Phone size={18} aria-hidden="true" />
+      </button>
+      <button className="icon-btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "video" })} aria-label={t("calls.videoCall")} title={t("calls.videoCall")}>
+        <Video size={18} aria-hidden="true" />
+      </button>
+    </>
+  );
+  const showStatus = active || ringing || retry || error || personalCall || !browserCanCall || call?.state === "ENDED";
 
   return (
-    <section className={styles.callControls} aria-label={t("workspace.supportInbox.websiteCall")}>
-      <div className={styles.callActions}>
-        {ringing && (
-          <>
-            <p role="status">{t(call.startedBy === "staff" ? "calls.calling" : call.kind === "video" ? "calls.incomingVideo" : "calls.incomingVoice")}</p>
-            {call.startedBy === "customer" && (
-              <button className="btn btn-primary" type="button" disabled={cannotStart || Boolean(retry)} onClick={() => act({ action: "accept", callId: call.id })}>
-                {t("calls.accept")}
-              </button>
+    <>
+      {toolbar && startButtons && createPortal(startButtons, toolbar)}
+      {(showStatus || (!toolbar && startButtons)) && (
+        <section className={styles.callControls} aria-label={t("workspace.supportInbox.websiteCall")}>
+          <div className={styles.callActions}>
+            {!toolbar && startButtons}
+            {ringing && (
+              <>
+                <p role="status">{t(call.startedBy === "staff" ? "calls.calling" : call.kind === "video" ? "calls.incomingVideo" : "calls.incomingVoice")}</p>
+                {call.startedBy === "customer" && (
+                  <button className="btn btn-primary" type="button" disabled={cannotStart || Boolean(retry)} onClick={() => act({ action: "accept", callId: call.id })}>
+                    {t("calls.accept")}
+                  </button>
+                )}
+                <button className="btn" type="button" disabled={working || Boolean(retry)} onClick={() => act({ action: call.startedBy === "customer" ? "decline" : "end", callId: call.id })}>
+                  {t(call.startedBy === "customer" ? "calls.decline" : "calls.endCall")}
+                </button>
+              </>
             )}
-            <button className="btn" type="button" disabled={working || Boolean(retry)} onClick={() => act({ action: call.startedBy === "customer" ? "decline" : "end", callId: call.id })}>
-              {t(call.startedBy === "customer" ? "calls.decline" : "calls.endCall")}
-            </button>
-          </>
-        )}
-        {active && (
-          <>
-            {joinId !== call.id && (
-              <button className="btn btn-primary" type="button" disabled={cannotStart || Boolean(retry)} onClick={() => setJoinId(call.id)}>
-                {t("workspace.supportInbox.joinCall")}
-              </button>
+            {active && (
+              <>
+                {joinId !== call.id && (
+                  <button className="btn btn-primary" type="button" disabled={cannotStart || Boolean(retry)} onClick={() => setJoinId(call.id)}>
+                    {t("workspace.supportInbox.joinCall")}
+                  </button>
+                )}
+                <button className="btn" type="button" disabled={working || Boolean(retry)} onClick={() => act({ action: "end", callId: call.id })}>
+                  {t("calls.endCall")}
+                </button>
+              </>
             )}
-            <button className="btn" type="button" disabled={working || Boolean(retry)} onClick={() => act({ action: "end", callId: call.id })}>
-              {t("calls.endCall")}
-            </button>
-          </>
-        )}
-        {!active && !ringing && !retry && (
-          <>
-            <button className="btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "audio" })}>
-              {t("calls.voiceCall")}
-            </button>
-            <button className="btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "video" })}>
-              {t("calls.videoCall")}
-            </button>
             {call?.state === "ENDED" && <small role="status">{t("calls.ended")}</small>}
-          </>
-        )}
-        {retry && (
-          <button className="btn" type="button" disabled={working} onClick={() => void send(retry)}>
-            {t("workspace.supportInbox.retrySameAction")}
-          </button>
-        )}
-      </div>
-      {personalCall && <small role="status">{t("calls.call_why_busy")}</small>}
-      {!browserCanCall && <small role="status">{t("calls.call_why_browser")}</small>}
-      {error && <small role="alert">{t("workspace.supportInbox.callActionFailed")}</small>}
-      {active && joinId === call.id && !personalCall && <SupportCallMedia key={call.id} marketId={marketId} caseId={caseId} call={call} />}
-    </section>
+            {retry && (
+              <button className="btn" type="button" disabled={working} onClick={() => void send(retry)}>
+                {t("workspace.supportInbox.retrySameAction")}
+              </button>
+            )}
+          </div>
+          {personalCall && <small role="status">{t("calls.call_why_busy")}</small>}
+          {!browserCanCall && <small role="status">{t("calls.call_why_browser")}</small>}
+          {error && <small role="alert">{t("workspace.supportInbox.callActionFailed")}</small>}
+          {active && joinId === call.id && !personalCall && <SupportCallMedia key={call.id} marketId={marketId} caseId={caseId} call={call} />}
+        </section>
+      )}
+    </>
   );
 }
 

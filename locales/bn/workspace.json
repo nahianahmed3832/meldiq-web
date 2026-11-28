@@ -2371,6 +2371,11 @@
     "joinCall": "কলে যোগ দিন",
     "callActionFailed": "কলের কাজটি নিশ্চিত করা যায়নি।",
     "callConnectionFailed": "কলে সংযোগ করা যায়নি।",
-    "callMicrophoneOff": "গ্রাহক যেন শুনতে পান, সে জন্য মাইক্রোফোন চালু করুন।"
+    "callMicrophoneOff": "গ্রাহক যেন শুনতে পান, সে জন্য মাইক্রোফোন চালু করুন।",
+    "caseStatus": "কেসের অবস্থা",
+    "moreCaseActions": "কেসের আরও কাজ",
+    "searchLoaded": "লোড হওয়া বার্তায় খুঁজুন",
+    "loadedMatches": "লোড হওয়া বার্তায় মিল ({count})",
+    "messageCustomer": "{name}-কে বার্তা লিখুন"
   }
 }

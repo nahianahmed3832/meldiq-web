@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiError } from "../api/client";
 import type { Engine } from "./engine";
 
 const marketPath = () => "/v2/griipbuddy-support/markets";
@@ -33,6 +34,7 @@ const marketCases = z.object({
       identity: z.enum(["shopper", "guest", "unknown"]).optional(),
       assigneeName: z.string().nullish(),
       preview: z.string().nullish(),
+      lastMessage: z.object({ text: z.string(), role: z.enum(["CUSTOMER", "AGENT"]) }).optional(),
       customer: z.object({ displayName: z.string(), maskedContact: z.string().optional() }).optional(),
       labels: z.array(z.string()).optional(),
     }),
@@ -65,6 +67,31 @@ const markets = z.object({ markets: z.array(z.string()), agentId: z.string(), at
 export type SupportCase = z.infer<typeof marketCases>["cases"][number];
 export type SupportDetail = z.infer<typeof caseDetail>["case"];
 export type SupportAttachment = z.infer<typeof attachment>;
+type SupportScope = z.infer<typeof markets>;
+export type StaffSupportQueue = SupportScope & { cases: SupportCase[]; unavailableMarkets: string[]; blockedMarkets: string[] };
+
+/** Keep same-agent history during transport faults, under only the latest authenticated market grants. */
+export function reconcileStaffQueue(previous: StaffSupportQueue | null, scope: SupportScope, reads?: PromiseSettledResult<SupportCase[]>[]): StaffSupportQueue {
+  const owned = previous?.agentId === scope.agentId ? previous : null;
+  const blockedMarkets = scope.markets.filter((market, index) => {
+    const read = reads?.[index];
+    return read?.status !== "fulfilled" && ((read?.status === "rejected" && read.reason instanceof ApiError && read.reason.status === 403) || owned?.blockedMarkets.includes(market));
+  });
+  const blocked = new Set(blockedMarkets);
+  const cases = scope.markets.flatMap((market, index) => {
+    if (blocked.has(market)) return [];
+    const read = reads?.[index];
+    return (read?.status === "fulfilled" ? read.value : (owned?.cases ?? [])).filter((item) => item.marketId === market);
+  });
+  return {
+    ...scope,
+    markets: scope.markets.filter((market) => !blocked.has(market)),
+    cases,
+    blockedMarkets,
+    unavailableMarkets: scope.markets.filter((market, index) => !blocked.has(market) && (reads ? reads[index]?.status === "rejected" : owned?.unavailableMarkets.includes(market))),
+  };
+}
+
 export type SupportAction =
   | { action: "reply"; text: string; attachmentId?: string }
   | { action: "note"; text: string }
@@ -74,6 +101,23 @@ export type SupportAction =
   | { action: "waiting" | "resolve" | "reopen"; expectedRevision?: number };
 export type SupportActionEvent = SupportAction & { eventId: string };
 const actionState = z.object({ state: z.enum(["pending", "bridged", "rejected"]) });
+
+/** Release a stalled poll even if a prior fetch or sign-in recovery has not settled. */
+export function expireStaffRead(slot: { current: AbortController | null }, request: AbortController, milliseconds: number, onExpire?: () => void) {
+  const timer = setTimeout(() => {
+    if (slot.current !== request) return;
+    slot.current = null;
+    request.abort();
+    onExpire?.();
+  }, milliseconds);
+  function clear() {
+    clearTimeout(timer);
+    request.signal.removeEventListener("abort", clear);
+  }
+  request.signal.addEventListener("abort", clear, { once: true });
+  return clear;
+}
+
 const supportCall = z.object({
   id: z.uuid(),
   kind: z.enum(["audio", "video"]),

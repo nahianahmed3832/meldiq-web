@@ -2371,6 +2371,11 @@
     "joinCall": "Join call",
     "callActionFailed": "The call action could not be confirmed.",
     "callConnectionFailed": "Could not connect to the call.",
-    "callMicrophoneOff": "Unmute your microphone so the customer can hear you."
+    "callMicrophoneOff": "Unmute your microphone so the customer can hear you.",
+    "caseStatus": "Case status",
+    "moreCaseActions": "More case actions",
+    "searchLoaded": "Find in loaded messages",
+    "loadedMatches": "Matches in loaded messages ({count})",
+    "messageCustomer": "Message {name}"
   }
 }
