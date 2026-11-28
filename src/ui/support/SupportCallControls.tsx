@@ -1,10 +1,11 @@
-import { Room, RoomEvent, type Track } from "livekit-client";
+import { Room, RoomEvent, Track } from "livekit-client";
 import { Phone, Video } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError } from "../../api/client";
 import { useEngine, useOrbit } from "../../application/orbit";
 import { holdUpdates } from "../../application/updates";
+import { screenShareSupport } from "../../call/screenShareSupport";
 import { useT } from "../../i18n";
 import { actOnSupportCall, expireStaffRead, joinSupportCall, readSupportCall, type StaffSupportCall, type StaffSupportCallAction, type StaffSupportCallState } from "../../sync/griipBuddySupport";
 import styles from "./SupportInbox.module.css";
@@ -12,7 +13,12 @@ import styles from "./SupportInbox.module.css";
 type CallTarget = { marketId: string; caseId: string };
 type CallEvent = StaffSupportCallAction & { eventId: string };
 
-export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & { toolbar: HTMLElement | null }) {
+export function SupportCallControls({ marketId, caseId, toolbar, audioCall, videoCall, screenShare }: CallTarget & {
+  toolbar: HTMLElement | null;
+  audioCall: boolean;
+  videoCall: boolean;
+  screenShare: boolean;
+}) {
   const engine = useEngine();
   const t = useT();
   const personalCall = useOrbit((state) => state.call.phase !== "idle");
@@ -27,6 +33,7 @@ export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & 
   const call = state?.call;
   const active = call?.state === "ACTIVE";
   const ringing = call?.state === "RINGING";
+  const permitted = call?.kind === "video" ? videoCall : audioCall;
 
   const refresh = useCallback(async () => {
     if (document.visibilityState !== "visible" || pendingRead.current || pendingAction.current) return;
@@ -117,12 +124,12 @@ export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & 
   const cannotStart = working || personalCall || !browserCanCall;
   const startButtons = !active && !ringing && !retry && (
     <>
-      <button className="icon-btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "audio" })} aria-label={t("calls.voiceCall")} title={t("calls.voiceCall")}>
+      {audioCall && <button className="icon-btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "audio" })} aria-label={t("calls.voiceCall")} title={t("calls.voiceCall")}>
         <Phone size={18} aria-hidden="true" />
-      </button>
-      <button className="icon-btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "video" })} aria-label={t("calls.videoCall")} title={t("calls.videoCall")}>
+      </button>}
+      {videoCall && <button className="icon-btn" type="button" disabled={cannotStart} onClick={() => act({ action: "start", kind: "video" })} aria-label={t("calls.videoCall")} title={t("calls.videoCall")}>
         <Video size={18} aria-hidden="true" />
-      </button>
+      </button>}
     </>
   );
   const showStatus = active || ringing || retry || error || personalCall || !browserCanCall || call?.state === "ENDED";
@@ -138,7 +145,7 @@ export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & 
               <>
                 <p role="status">{t(call.startedBy === "staff" ? "calls.calling" : call.kind === "video" ? "calls.incomingVideo" : "calls.incomingVoice")}</p>
                 {call.startedBy === "customer" && (
-                  <button className="btn btn-primary" type="button" disabled={cannotStart || Boolean(retry)} onClick={() => act({ action: "accept", callId: call.id })}>
+                  <button className="btn btn-primary" type="button" disabled={cannotStart || !permitted || Boolean(retry)} onClick={() => act({ action: "accept", callId: call.id })}>
                     {t("calls.accept")}
                   </button>
                 )}
@@ -150,7 +157,7 @@ export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & 
             {active && (
               <>
                 {joinId !== call.id && (
-                  <button className="btn btn-primary" type="button" disabled={cannotStart || Boolean(retry)} onClick={() => setJoinId(call.id)}>
+                  <button className="btn btn-primary" type="button" disabled={cannotStart || !permitted || Boolean(retry)} onClick={() => setJoinId(call.id)}>
                     {t("workspace.supportInbox.joinCall")}
                   </button>
                 )}
@@ -169,14 +176,15 @@ export function SupportCallControls({ marketId, caseId, toolbar }: CallTarget & 
           {personalCall && <small role="status">{t("calls.call_why_busy")}</small>}
           {!browserCanCall && <small role="status">{t("calls.call_why_browser")}</small>}
           {error && <small role="alert">{t("workspace.supportInbox.callActionFailed")}</small>}
-          {active && joinId === call.id && !personalCall && <SupportCallMedia key={call.id} marketId={marketId} caseId={caseId} call={call} />}
+          {active && joinId === call.id && permitted && !personalCall &&
+            <SupportCallMedia key={call.id} marketId={marketId} caseId={caseId} call={call} screenShare={screenShare} />}
         </section>
       )}
     </>
   );
 }
 
-function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: StaffSupportCall }) {
+function SupportCallMedia({ marketId, caseId, call, screenShare }: CallTarget & { call: StaffSupportCall; screenShare: boolean }) {
   const engine = useEngine();
   const t = useT();
   const [attempt, setAttempt] = useState(0);
@@ -184,12 +192,16 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
   const [needsSound, setNeedsSound] = useState(false);
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareError, setShareError] = useState(false);
   const [deviceError, setDeviceError] = useState(false);
   const [changingDevice, setChangingDevice] = useState(false);
   const roomRef = useRef<Room>(null);
   const audioHost = useRef<HTMLDivElement>(null);
   const videoHost = useRef<HTMLDivElement>(null);
   const cameraHost = useRef<HTMLDivElement>(null);
+  const screenHost = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,11 +217,13 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
     }
     function attach(track: Track, localTrack = false) {
       if (controller.signal.aborted || mediaElements.has(track)) return;
-      const target = track.kind === "audio" ? audioHost.current : localTrack ? cameraHost.current : videoHost.current;
+      const target = track.source === Track.Source.ScreenShare ? screenHost.current
+        : track.kind === "audio" ? audioHost.current : localTrack ? cameraHost.current : videoHost.current;
       if (!target || (localTrack && track.kind === "audio")) return;
       const element = track.attach();
       element.autoplay = true;
       element.muted = localTrack;
+      if (element instanceof HTMLVideoElement) element.playsInline = true;
       mediaElements.set(track, element);
       target.append(element);
     }
@@ -217,9 +231,11 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
     room.on(RoomEvent.TrackUnsubscribed, (track) => detach(track));
     room.on(RoomEvent.LocalTrackPublished, (publication) => {
       if (publication.track) attach(publication.track, true);
+      if (!controller.signal.aborted && publication.source === Track.Source.ScreenShare) setSharing(true);
     });
     room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
       if (publication.track) detach(publication.track);
+      if (!controller.signal.aborted && publication.source === Track.Source.ScreenShare) setSharing(false);
     });
     room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
       if (!controller.signal.aborted) setNeedsSound(!room.canPlaybackAudio);
@@ -240,6 +256,9 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
         if (controller.signal.aborted) return;
         await room.connect(media.url, media.token);
         if (controller.signal.aborted) return;
+        setCanShare(screenShare && media.screenShareEnabled === true && screenShareSupport().ok);
+        setSharing(false);
+        setShareError(false);
         setConnection("connected");
         setNeedsSound(!room.canPlaybackAudio);
       } catch {
@@ -253,7 +272,26 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
       for (const track of mediaElements.keys()) detach(track);
       void room.disconnect().catch(() => undefined);
     };
-  }, [engine, marketId, caseId, call.id, attempt]);
+  }, [engine, marketId, caseId, call.id, attempt, screenShare]);
+
+  async function toggleScreen() {
+    const room = roomRef.current;
+    if (!room || !screenShare || !canShare || changingDevice || connection !== "connected") return;
+    setChangingDevice(true);
+    setShareError(false);
+    try {
+      await room.localParticipant.setScreenShareEnabled(!sharing, { audio: false });
+    } catch {
+      if (roomRef.current === room) setShareError(true);
+    } finally {
+      if (roomRef.current === room) {
+        setSharing(room.localParticipant.isScreenShareEnabled);
+        setChangingDevice(false);
+      } else if (room.localParticipant.isScreenShareEnabled) {
+        await room.localParticipant.setScreenShareEnabled(false).catch(() => undefined);
+      }
+    }
+  }
 
   async function changeDevice(kind: "microphone" | "camera") {
     const room = roomRef.current;
@@ -289,6 +327,9 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
   return (
     <>
       <div ref={audioHost} hidden />
+      <div className={styles.callVideos}>
+        <div ref={screenHost} aria-label={t("calls.ariaShare")} />
+      </div>
       {call.kind === "video" && (
         <div className={styles.callVideos}>
           <div ref={videoHost} aria-label={t("workspace.supportInbox.customer")} />
@@ -317,6 +358,11 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
                 {t(camera ? "calls.cameraOff" : "calls.cameraOn")}
               </button>
             )}
+            {screenShare && canShare && (
+              <button className="btn" type="button" disabled={changingDevice} onClick={() => void toggleScreen()}>
+                {t(sharing ? "calls.stopSharing" : "calls.ariaShare")}
+              </button>
+            )}
           </>
         )}
         {connection === "failed" && (
@@ -327,6 +373,9 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
               setConnection("joining");
               setMicrophone(false);
               setCamera(false);
+              setCanShare(false);
+              setSharing(false);
+              setShareError(false);
               setNeedsSound(false);
               setChangingDevice(false);
               setAttempt((current) => current + 1);
@@ -342,6 +391,7 @@ function SupportCallMedia({ marketId, caseId, call }: CallTarget & { call: Staff
         )}
       </div>
       {deviceError && <small role="alert">{t("calls.interface.your_microphone_or_camera_couldn_t_be_started_e2b68f8")}</small>}
+      {shareError && <small role="alert">{t("workspace.supportInbox.screenShareFailed")}</small>}
       {connection === "connected" && !microphone && <small className="muted">{t("workspace.supportInbox.callMicrophoneOff")}</small>}
     </>
   );

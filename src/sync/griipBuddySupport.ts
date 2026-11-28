@@ -8,8 +8,9 @@ export const GRIIPBUDDY_SUPPORT_CALLS_FEATURE = "griipbuddy-support-calls";
 
 const timestamp = z.union([z.string(), z.number()]);
 export const SUPPORT_ATTACHMENT_LIMIT = 50_000_000;
-const supportMediaTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"] as const;
-export const supportMediaAccept = supportMediaTypes.join(",");
+const legacySupportMediaTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"] as const;
+const supportMediaTypes = [...legacySupportMediaTypes, "application/pdf", "audio/mp4", "audio/webm", "audio/ogg"] as const;
+export const supportMediaAccept = legacySupportMediaTypes.join(",");
 export const supportMediaType = z.enum(supportMediaTypes);
 const attachment = z.object({
   id: z.uuid(),
@@ -21,6 +22,8 @@ const marketCases = z.object({
   cases: z.array(
     z.object({
       id: z.string(),
+      issueId: z.string().optional(),
+      customerProfileId: z.string().optional(),
       marketId: z.string(),
       channel: z.enum(["website", "whatsapp"]),
       status: z.enum(["OPEN", "WAITING", "RESOLVED"]),
@@ -67,6 +70,15 @@ const markets = z.object({
   agentId: z.string(),
   attachmentsEnabled: z.boolean().optional(),
   textOnlyMarkets: z.array(z.string()).optional(),
+  marketCapabilities: z.record(z.string(), z.object({
+    reply: z.boolean().optional(),
+    files: z.boolean().optional(),
+    voiceNotes: z.boolean().optional(),
+    audioCall: z.boolean().optional(),
+    videoCall: z.boolean().optional(),
+    screenShare: z.boolean().optional(),
+    manage: z.boolean().optional(),
+  })).optional(),
 });
 
 export type SupportCase = z.infer<typeof marketCases>["cases"][number];
@@ -98,7 +110,7 @@ export function reconcileStaffQueue(previous: StaffSupportQueue | null, scope: S
 }
 
 export type SupportAction =
-  | { action: "reply"; text: string; attachmentId?: string }
+  | { action: "reply"; text: string; attachmentId?: string; attachmentContentType?: SupportAttachment["contentType"] }
   | { action: "note"; text: string }
   | { action: "claim" }
   | { action: "assign"; assignTo: string; expectedRevision?: number }
@@ -132,7 +144,7 @@ const supportCall = z.object({
   endReason: z.enum(["declined", "ended", "expired", "assignment_changed"]).nullable(),
 });
 const supportCallState = z.object({ available: z.boolean(), call: supportCall.nullable() });
-const supportCallMedia = z.object({ media: z.object({ url: z.url().startsWith("wss://"), token: z.string().min(1) }) });
+const supportCallMedia = z.object({ media: z.object({ url: z.url().startsWith("wss://"), token: z.string().min(1), screenShareEnabled: z.boolean().optional() }) });
 export type StaffSupportCall = z.infer<typeof supportCall>;
 export type StaffSupportCallState = z.infer<typeof supportCallState>;
 export type StaffSupportCallAction = { action: "start"; kind: StaffSupportCall["kind"] } | { action: "accept" | "decline" | "end"; callId: string };

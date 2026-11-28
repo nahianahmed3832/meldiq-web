@@ -43,6 +43,7 @@ export function VoiceBar({ onSend, onClose }: { onSend: (rec: Recording) => Prom
     const r = recorder.current;
     if (!r) return;
     const rec = await r.stop();
+    if (recorder.current !== r) return;
     if (!rec) {
       setNote(uiText("calls.interface.too_short_to_send_hold_on_a_little_longer_6fe7bcc"));
       setPhase({
@@ -59,13 +60,16 @@ export function VoiceBar({ onSend, onClose }: { onSend: (rec: Recording) => Prom
     const r = new VoiceRecorder(() => void stop());
     recorder.current = r;
     r.start()
-      .then(() => setPhase({ k: "recording" }))
-      .catch((e: unknown) => setPhase({ k: "error", message: e instanceof RecordingError ? e.message : uiText("calls.interface.recording_couldn_t_start_dcb1aae") }));
+      .then(() => { if (recorder.current === r) setPhase({ k: "recording" }); })
+      .catch((e: unknown) => {
+        if (recorder.current === r) setPhase({ k: "error", message: e instanceof RecordingError ? e.message : uiText("calls.interface.recording_couldn_t_start_dcb1aae") });
+      });
     // Leaving the page or hiding the tab stops recording; what was captured stays for review (as on the phone).
     const hidden = () => document.visibilityState === "hidden" && void stop();
     document.addEventListener("visibilitychange", hidden);
     return () => {
       document.removeEventListener("visibilitychange", hidden);
+      recorder.current = null;
       r.cancel();
     };
   }, []);

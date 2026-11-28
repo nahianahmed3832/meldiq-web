@@ -42,6 +42,7 @@ export interface Recording {
 export class RecordingError extends Error {}
 /** One recording at a time from the microphone; stops by itself at the length limit. */
 export class VoiceRecorder {
+  private generation = 0;
   private recorder: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
   private chunks: Blob[] = [];
@@ -53,10 +54,12 @@ export class VoiceRecorder {
     return this.recorder ? Date.now() - this.startedAt : 0;
   }
   async start(): Promise<void> {
+    const generation = ++this.generation;
     const mime = voiceMime();
     if (!mime) throw new RecordingError(uiText("calls.interface.this_browser_can_t_record_audio_245d6c1"));
+    let stream: MediaStream;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
       const name = e instanceof DOMException ? e.name : "";
       throw new RecordingError(
@@ -67,11 +70,21 @@ export class VoiceRecorder {
             : uiText("calls.interface.the_microphone_couldn_t_be_started_it_may_be_in_use_by_another_ap_cb047a1"),
       );
     }
+    if (generation !== this.generation) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    this.stream = stream;
     this.chunks = [];
-    this.recorder = new MediaRecorder(this.stream, { mimeType: mime, audioBitsPerSecond: BITRATE });
-    this.recorder.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
-    this.recorder.onstop = () => this.finish(mime);
-    this.recorder.start(1000);
+    try {
+      this.recorder = new MediaRecorder(this.stream, { mimeType: mime, audioBitsPerSecond: BITRATE });
+      this.recorder.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
+      this.recorder.onstop = () => this.finish(mime);
+      this.recorder.start(1000);
+    } catch (error) {
+      this.release();
+      throw error;
+    }
     this.startedAt = Date.now();
     this.limit = setTimeout(() => {
       this.onLimit();
@@ -87,6 +100,8 @@ export class VoiceRecorder {
   }
   /** Stops and throws the clip away. */
   cancel(): void {
+    this.generation += 1;
+    this.done?.(null);
     this.done = null;
     if (this.recorder && this.recorder.state !== "inactive") this.recorder.stop();
     this.release();

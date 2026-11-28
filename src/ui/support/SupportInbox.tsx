@@ -1,4 +1,4 @@
-import { ArrowLeft, Ellipsis, MessageSquareText, Paperclip, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, Ellipsis, MessageSquareText, Mic, Paperclip, RefreshCw, Search, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useEngine } from "../../application/orbit";
@@ -20,7 +20,9 @@ import {
   type SupportCase,
   type SupportDetail,
 } from "../../sync/griipBuddySupport";
+import { baseMime, voiceFileName, voiceMime } from "../../sync/voice";
 import type { StaffSupport } from "./useStaffSupport";
+import { VoiceBar } from "../chat/VoiceBar";
 import { Avatar } from "../components/Avatar";
 import { Menu, useMenu, type MenuEntry } from "../components/Overlay";
 import { clock, dayLabel, sameDay, shortWhen } from "../format";
@@ -63,6 +65,10 @@ type QueueFilter = "open" | "unread" | "all";
 const PROFILE_ONLY_QUERY = "(max-width: 920px)";
 const BD_DEV_MARKET = "bd-dev";
 const marketLabel = (marketId: string) => (marketId === BD_DEV_MARKET ? "BD · Dev" : marketId.toUpperCase());
+const customerGroup = (item: SupportCase) => JSON.stringify([item.marketId, item.customerProfileId ? "profile" : "case", item.customerProfileId ?? item.id]);
+const attachmentAllowed = (type: string, files: boolean, voiceNotes: boolean, scoped: boolean) =>
+  supportMediaType.safeParse(type).success && (type.startsWith("audio/") ? voiceNotes : files && (type !== "application/pdf" || scoped));
+type AttachmentDraft = { file: File; id: string };
 
 export function SupportInbox({ support, onExit }: { support: StaffSupport; onExit: () => void }) {
   const t = useT();
@@ -78,6 +84,9 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
   const selected =
     !support.scopeUnavailable && active && queue?.markets.includes(active.marketId) ? (queue.cases.find((item) => item.id === active.id && item.marketId === active.marketId) ?? active) : null;
   const selectedTextOnly = selected !== null && queue?.textOnlyMarkets?.includes(selected.marketId) === true;
+  const scoped = queue?.marketCapabilities !== undefined;
+  const marketCapabilities = selected && queue?.marketCapabilities?.[selected.marketId];
+  const selectedGroup = selected && customerGroup(selected);
   const cases =
     queue?.cases
       .filter(
@@ -85,9 +94,19 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
           (!effectiveMarket || item.marketId === effectiveMarket) &&
           (filter === "unread" ? item.unread : filter === "all" || item.status !== "RESOLVED") &&
           (!keyword ||
-            [customerName(t, item), item.customer?.maskedContact, item.lastMessage?.text ?? item.preview, ...(item.labels ?? [])].some((part) => part?.toLocaleLowerCase().includes(keyword))),
+            [customerName(t, item), item.customer?.maskedContact, item.issueId, item.lastMessage?.text ?? item.preview, ...(item.labels ?? [])].some((part) => part?.toLocaleLowerCase().includes(keyword))),
       )
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()) ?? [];
+  const customers = new Map<string, SupportCase[]>();
+  for (const item of cases) {
+    const key = customerGroup(item);
+    const issues = customers.get(key) ?? [];
+    issues.push(item);
+    customers.set(key, issues);
+  }
+  const relatedIssues = selected ? (queue?.cases ?? [])
+    .filter(item => customerGroup(item) === selectedGroup)
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()) : [];
 
   return (
     <section className={`main ${styles.workspace}`} aria-label={supportTitle(t)} data-has-case={selected ? true : undefined}>
@@ -161,15 +180,16 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
         )}
         {queue?.markets.length && cases.length === 0 && !queueUnavailable ? <p className={styles.queueNotice}>{t("workspace.supportInbox.noConversations")}</p> : null}
         <ul className={styles.conversations}>
-          {cases.map((item) => {
-            const current = selected?.id === item.id && selected.marketId === item.marketId;
+          {Array.from(customers, ([key, issues]) => {
+            const item = issues[0];
+            const current = key === selectedGroup;
             const name = customerName(t, item);
             const updated = new Date(item.updatedAt);
             const preview = item.lastMessage?.text || item.preview || t(statusLabel[item.status]);
             const labels = [item.marketId === BD_DEV_MARKET && marketLabel(item.marketId), ...(item.labels?.slice(0, 3) ?? [])].filter(Boolean);
             return (
-              <li key={`${item.marketId}/${item.id}`}>
-                <button ref={current ? activeButton : undefined} type="button" className={styles.conversation} aria-current={current || undefined} onClick={() => setActive(item)}>
+              <li key={key}>
+                <button ref={current ? activeButton : undefined} type="button" className={styles.conversation} aria-current={current || undefined} onClick={() => setActive(current ? selected : item)}>
                   <Avatar name={name} colorIndex={customerTone(item.id)} size={37} decorative />
                   <span className={styles.rowContent}>
                     <strong>{name}</strong>
@@ -178,7 +198,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
                   </span>
                   <span className={styles.rowMeta}>
                     {Number.isFinite(updated.getTime()) && <time dateTime={updated.toISOString()}>{shortWhen(updated.getTime())}</time>}
-                    {item.unread && <span title={t("workspace.supportInbox.unread")} aria-label={t("workspace.supportInbox.unread")} className={styles.unreadDot} />}
+                    {issues.some(issue => issue.unread) && <span title={t("workspace.supportInbox.unread")} aria-label={t("workspace.supportInbox.unread")} className={styles.unreadDot} />}
                   </span>
                 </button>
               </li>
@@ -191,8 +211,16 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
           key={JSON.stringify([selected.marketId, selected.id])}
           entry={selected}
           agentId={queue?.agentId ?? ""}
-          attachmentsEnabled={queue?.attachmentsEnabled === true && !selectedTextOnly}
-          callsEnabled={support.callsEnabled && !selectedTextOnly}
+          relatedIssues={relatedIssues}
+          onIssue={setActive}
+          scoped={scoped}
+          replyEnabled={scoped ? marketCapabilities?.reply === true : true}
+          manageEnabled={scoped ? marketCapabilities?.manage === true : true}
+          attachmentsEnabled={scoped ? marketCapabilities?.files === true : queue?.attachmentsEnabled === true && !selectedTextOnly}
+          voiceNotesEnabled={scoped && marketCapabilities?.voiceNotes === true}
+          audioCall={scoped ? marketCapabilities?.audioCall === true : support.callsEnabled && !selectedTextOnly}
+          videoCall={scoped ? marketCapabilities?.videoCall === true : support.callsEnabled && !selectedTextOnly}
+          screenShare={scoped && marketCapabilities?.screenShare === true}
           onBack={() => {
             const selectedButton = activeButton.current;
             setActive(null);
@@ -244,13 +272,10 @@ function CaseAttachment({ entry, item }: { entry: SupportCase; item: SupportAtta
 
   return (
     <div className={styles.attachment}>
-      {source ? (
-        item.contentType.startsWith("image/") ? (
-          <img src={source} alt={item.name} />
-        ) : (
-          <video src={source} controls preload="metadata" aria-label={item.name} />
-        )
-      ) : (
+      {source && item.contentType.startsWith("image/") && <img src={source} alt={item.name} />}
+      {source && item.contentType.startsWith("video/") && <video src={source} controls playsInline preload="metadata" aria-label={item.name} />}
+      {source && item.contentType.startsWith("audio/") && <audio src={source} controls preload="metadata" aria-label={item.name} />}
+      {!source && (
         <button type="button" className="btn" disabled={state === "loading"} onClick={() => void open()}>
           {state === "loading" ? t("common.status.loading") : t("workspace.supportInbox.openAttachment", { name: item.name })}
         </button>
@@ -272,15 +297,31 @@ function CaseAttachment({ entry, item }: { entry: SupportCase; item: SupportAtta
 function CaseView({
   entry,
   agentId,
+  relatedIssues,
+  onIssue,
+  scoped,
+  replyEnabled,
+  manageEnabled,
   attachmentsEnabled,
-  callsEnabled,
+  voiceNotesEnabled,
+  audioCall,
+  videoCall,
+  screenShare,
   onBack,
   onChange,
 }: {
   entry: SupportCase;
   agentId: string;
+  relatedIssues: SupportCase[];
+  onIssue: (item: SupportCase) => void;
+  scoped: boolean;
+  replyEnabled: boolean;
+  manageEnabled: boolean;
   attachmentsEnabled: boolean;
-  callsEnabled: boolean;
+  voiceNotesEnabled: boolean;
+  audioCall: boolean;
+  videoCall: boolean;
+  screenShare: boolean;
   onBack: () => void;
   onChange: () => Promise<void>;
 }) {
@@ -305,7 +346,8 @@ function CaseView({
   const [queued, setQueued] = useState(false);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [attachmentDraft, setAttachmentDraft] = useState<{ file: File; id: string } | null>(null);
+  const [attachmentDraft, setAttachmentDraft] = useState<AttachmentDraft | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [labelsDraft, setLabelsDraft] = useState<string | null>(null);
   const [assignTo, setAssignTo] = useState("");
   const inFlight = useRef(false);
@@ -501,11 +543,21 @@ function CaseView({
   const locked = Boolean(pending) || sending || uploading || Boolean(detail?.queuedActions);
   const canClaim = Boolean(detail && detail.status !== "RESOLVED" && detail.assigneeId === null);
   const assignedElsewhere = Boolean(detail?.assigneeId && detail.assigneeId !== agentId);
-  const allowWorkflowAction = !locked && !assignedElsewhere;
-  const allowCompose = Boolean(detail && !assignedElsewhere && (mode === "note" || detail.status !== "RESOLVED"));
-  const canSend = Boolean(draft.trim() || (mode === "reply" && attachmentsEnabled && attachmentDraft));
+  const allowWorkflowAction = manageEnabled && !locked && !assignedElsewhere;
+  const modeEnabled = mode === "reply" ? replyEnabled : manageEnabled;
+  const allowCompose = Boolean(detail && modeEnabled && !assignedElsewhere && (mode === "note" || detail.status !== "RESOLVED"));
+  const canSend = Boolean(draft.trim() || (mode === "reply" && attachmentDraft));
+  const voiceSupported = voiceNotesEnabled && typeof window !== "undefined" && window.isSecureContext
+    && typeof navigator.mediaDevices?.getUserMedia === "function" && Boolean(voiceMime());
+  const showVoice = voiceOpen && mode === "reply" && voiceSupported && allowCompose && !(profileOnlyWidth && profileOpen);
+  if (voiceOpen && !showVoice) setVoiceOpen(false);
+  const fileAccept = scoped ? supportMediaAccept + ",application/pdf" : supportMediaAccept;
   const name = customerName(t, detail ?? entry);
   const contact = (detail ?? entry).customer?.maskedContact;
+  const issueId = detail?.issueId ?? entry.issueId;
+  const headingDetails = entry.marketId === BD_DEV_MARKET
+    ? [marketLabel(entry.marketId), issueId, contact || channelName(t, entry.channel)]
+    : [issueId, contact || [marketLabel(entry.marketId), channelName(t, entry.channel)].join(" · ")];
   const color = customerTone(entry.id);
   const keyword = messageQuery.trim().toLocaleLowerCase();
   const matches = keyword ? (detail?.messages.filter((item) => [item.text, item.attachment?.name].some((value) => value?.toLocaleLowerCase().includes(keyword))) ?? []) : [];
@@ -553,23 +605,29 @@ function CaseView({
   }
 
   function selectAttachment(file: File) {
-    if (!supportMediaType.safeParse(file.type).success || file.size === 0 || file.size > SUPPORT_ATTACHMENT_LIMIT) {
+    if (!attachmentAllowed(file.type, attachmentsEnabled, voiceNotesEnabled, scoped) || file.size < 12 || file.size > SUPPORT_ATTACHMENT_LIMIT) {
       setError(t("workspace.supportInbox.invalidAttachment"));
-      return;
+      return null;
     }
     setError(null);
-    setAttachmentDraft({ file, id: crypto.randomUUID() });
+    const selected = { file, id: crypto.randomUUID() };
+    setAttachmentDraft(selected);
+    return selected;
   }
 
-  async function submitMessage() {
-    if (!canSend || locked || !allowCompose || uploadRequest.current) return;
+  async function submitMessage(media = attachmentDraft) {
+    if ((!draft.trim() && !media) || locked || !allowCompose || uploadRequest.current) return;
     const text = draft.trim();
     if (mode === "note") {
       act({ action: "note", text });
       return;
     }
-    if (!attachmentsEnabled || !attachmentDraft) {
+    if (!media) {
       act({ action: "reply", text });
+      return;
+    }
+    if (!attachmentAllowed(media.file.type, attachmentsEnabled, voiceNotesEnabled, scoped)) {
+      setError(t("workspace.supportInbox.invalidAttachment"));
       return;
     }
     const controller = new AbortController();
@@ -577,8 +635,8 @@ function CaseView({
     setUploading(true);
     setError(null);
     try {
-      await uploadSupportAttachment(engine, entry.marketId, entry.id, attachmentDraft.id, attachmentDraft.file, controller.signal);
-      if (!controller.signal.aborted) act({ action: "reply", text, attachmentId: attachmentDraft.id });
+      const uploaded = await uploadSupportAttachment(engine, entry.marketId, entry.id, media.id, media.file, controller.signal);
+      if (!controller.signal.aborted) act({ action: "reply", text, attachmentId: uploaded.id, ...(scoped && { attachmentContentType: uploaded.contentType }) });
     } catch {
       if (!controller.signal.aborted) setError(t("workspace.supportInbox.attachmentUploadFailed"));
     } finally {
@@ -612,11 +670,7 @@ function CaseView({
             <h1 ref={heading} tabIndex={-1}>
               <span className="ellipsis">{name}</span>
             </h1>
-            <p className="ellipsis">
-              {entry.marketId === BD_DEV_MARKET
-                ? [marketLabel(entry.marketId), contact || channelName(t, entry.channel)].join(" · ")
-                : contact || [marketLabel(entry.marketId), channelName(t, entry.channel)].join(" · ")}
-            </p>
+            <p className="ellipsis">{headingDetails.filter(Boolean).join(" · ")}</p>
           </div>
           <div ref={setCallToolbar} className={styles.headerCalls} />
           <button
@@ -693,7 +747,8 @@ function CaseView({
           </form>
         </header>
         {menu.anchor && <Menu anchor={menu.anchor} entries={caseActions} label={t("workspace.supportInbox.moreCaseActions")} onClose={menu.close} align="end" />}
-        {callsEnabled && detail && detail.assigneeId === agentId && detail.status !== "RESOLVED" && <SupportCallControls marketId={entry.marketId} caseId={entry.id} toolbar={callToolbar} />}
+        {(audioCall || videoCall) && detail && detail.assigneeId === agentId && detail.status !== "RESOLVED" &&
+          <SupportCallControls marketId={entry.marketId} caseId={entry.id} toolbar={callToolbar} audioCall={audioCall} videoCall={videoCall} screenShare={screenShare} />}
         <div className={styles.threadContent}>
           {readError && (
             <p role="status" className="banner danger">
@@ -809,7 +864,18 @@ function CaseView({
                   );
                 })}
               </ol>
-              <form
+              {showVoice ? (
+                <VoiceBar
+                  onClose={() => { setVoiceOpen(false); requestAnimationFrame(() => messageInput.current?.focus()); }}
+                  onSend={async (clip) => {
+                    const file = new File([clip.blob], voiceFileName(clip.mime), { type: baseMime(clip.mime) });
+                    const selected = selectAttachment(file);
+                    setVoiceOpen(false);
+                    if (selected) await submitMessage(selected);
+                    requestAnimationFrame(() => messageInput.current?.focus());
+                  }}
+                />
+              ) : <form
                 className={"composer-wrap " + styles.composerWrap}
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -817,17 +883,17 @@ function CaseView({
                 }}
               >
                 <div className={styles.composeModes} role="group" aria-label={t("messaging.reply")}>
-                  <button type="button" aria-pressed={mode === "reply"} disabled={locked} onClick={() => setMode("reply")}>
+                  <button type="button" aria-pressed={mode === "reply"} disabled={locked || !replyEnabled} onClick={() => { setVoiceOpen(false); setMode("reply"); }}>
                     {t("workspace.supportInbox.replyToCustomer")}
                   </button>
-                  <button type="button" aria-pressed={mode === "note"} disabled={locked} onClick={() => setMode("note")}>
+                  <button type="button" aria-pressed={mode === "note"} disabled={locked || !manageEnabled} onClick={() => { setVoiceOpen(false); setMode("note"); }}>
                     {t("workspace.supportInbox.internalNote")}
                   </button>
                 </div>
                 {!allowCompose && (
                   <div className={styles.composeNotice}>
                     <p role="status" className="muted">
-                      {t(assignedElsewhere ? "workspace.supportInbox.replyAssigned" : "workspace.supportInbox.replyResolved")}
+                      {t(!modeEnabled ? "workspace.supportInbox.actionUnavailable" : assignedElsewhere ? "workspace.supportInbox.replyAssigned" : "workspace.supportInbox.replyResolved")}
                     </p>
                     {detail.status === "RESOLVED" && allowWorkflowAction && (
                       <button type="button" className="btn" onClick={() => changeStatus("reopen")}>
@@ -836,7 +902,7 @@ function CaseView({
                     )}
                   </div>
                 )}
-                {mode === "reply" && attachmentsEnabled && attachmentDraft && (
+                {mode === "reply" && attachmentDraft && (
                   <div className={styles.selectedAttachment}>
                     <Paperclip size={16} aria-hidden="true" />
                     <span className="ellipsis">{attachmentDraft.file.name}</span>
@@ -853,7 +919,7 @@ function CaseView({
                         ref={fileInput}
                         hidden
                         type="file"
-                        accept={supportMediaAccept}
+                        accept={fileAccept}
                         disabled={locked || !allowCompose}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
@@ -872,6 +938,12 @@ function CaseView({
                         <Paperclip size={19} aria-hidden="true" />
                       </button>
                     </>
+                  )}
+                  {mode === "reply" && voiceSupported && (
+                    <button className="icon-btn" type="button" aria-label={t("workspace.supportInbox.recordVoiceNote")} title={t("workspace.supportInbox.recordVoiceNote")}
+                      disabled={locked || !allowCompose || Boolean(attachmentDraft)} onClick={() => setVoiceOpen(true)}>
+                      <Mic size={19} aria-hidden="true" />
+                    </button>
                   )}
                   <textarea
                     ref={messageInput}
@@ -900,7 +972,7 @@ function CaseView({
                     <Icon name="communication.send" size={18} />
                   </button>
                 </div>
-              </form>
+              </form>}
             </>
           )}
         </div>
@@ -930,6 +1002,12 @@ function CaseView({
                   <dt>{t("workspace.supportInbox.caseStatus")}</dt>
                   <dd>{t(statusLabel[detail?.status ?? entry.status])}</dd>
                 </div>
+                {issueId && (
+                  <div>
+                    <dt>{t("workspace.supportInbox.issueId")}</dt>
+                    <dd>{issueId}</dd>
+                  </div>
+                )}
                 {detail?.productName && (
                   <div>
                     <dt>{t("workspace.supportInbox.verifiedProduct")}</dt>
@@ -943,6 +1021,21 @@ function CaseView({
                   </div>
                 )}
               </dl>
+              {relatedIssues.length > 1 && (
+                <div className={styles.profileForm}>
+                  <label htmlFor="griip-support-other-issues">{t("workspace.supportInbox.customerIssues")}</label>
+                  <select id="griip-support-other-issues" className="input" value={entry.id} disabled={locked || showVoice} onChange={(event) => {
+                    const item = relatedIssues.find(issue => issue.id === event.target.value);
+                    if (item) onIssue(item);
+                  }}>
+                    {relatedIssues.map(issue => (
+                      <option key={issue.id} value={issue.id}>
+                        {[issue.issueId ?? shortWhen(new Date(issue.updatedAt).getTime()), t(statusLabel[issue.status]), issue.unread && t("workspace.supportInbox.unread")].filter(Boolean).join(" · ")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {detail && (
                 <>
                   <div className={styles.profileSection}>
@@ -973,7 +1066,7 @@ function CaseView({
                         </>
                       )}
                     </div>
-                    {!assignedElsewhere && detail.status !== "RESOLVED" && detail.assignableStaff?.some((staff) => staff.id !== agentId) && (
+                    {manageEnabled && !assignedElsewhere && detail.status !== "RESOLVED" && detail.assignableStaff?.some((staff) => staff.id !== agentId) && (
                       <form
                         className={styles.profileForm}
                         onSubmit={(event) => {
