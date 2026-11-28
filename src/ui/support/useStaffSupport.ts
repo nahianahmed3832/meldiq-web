@@ -65,6 +65,8 @@ export function useStaffSupport(inInbox: boolean) {
         setScopeUnavailable(true);
         setQueue((previous) => previous && { ...previous, cases: [], unavailableMarkets: previous.markets });
       }
+    } finally {
+      if (request.current === attempt) request.current = null;
     }
   }, [enabled, engine]);
 
@@ -72,7 +74,7 @@ export function useStaffSupport(inInbox: boolean) {
     if (!enabled) return;
     const notices = observed.current;
     const reload = () => {
-      void refresh();
+      if (!request.current) void refresh();
     };
     reload();
     const interval = window.setInterval(reload, inInbox ? INBOX_POLL_MS : POLL_MS);
@@ -80,6 +82,7 @@ export function useStaffSupport(inInbox: boolean) {
     document.addEventListener("visibilitychange", reload);
     return () => {
       request.current?.abort();
+      request.current = null;
       notices.clear();
       window.clearInterval(interval);
       window.removeEventListener("online", reload);
