@@ -64,6 +64,8 @@ import { UserPanel } from "./UserPanel";
 import { useWelcomeStage } from "../../application/welcome";
 import { WelcomeFlow } from "../auth/WelcomeFlow";
 import { SkipToContent } from "./SkipToContent";
+import { SupportInbox } from "../support/SupportInbox";
+import { useStaffSupport } from "../support/useStaffSupport";
 const SparkAssistant = lazy(() => import("../experience/SparkAssistant").then((m) => ({ default: m.SparkAssistant })));
 const SettingsView = lazy(() => import("../settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 const WorkspaceView = lazy(() => import("../workspace/WorkspaceView").then((m) => ({ default: m.WorkspaceView })));
@@ -83,6 +85,7 @@ function usePhoneLayout(): boolean {
 }
 export type ShellDialog =
   | { kind: "sparkAssistant" }
+  | { kind: "griipbuddySupport" }
   | {
       kind: "search";
     }
@@ -344,6 +347,8 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
   // conversation have their own headers, so the top bar steps aside there.
   const phoneFrame = `${phoneList && section === "home" ? " phone-home" : ""}${phoneList || section === "settings" || (view.conversationId && !settings) ? " phone-bare" : ""}`;
   const ctx = useMemo(() => ({ open: (d: ShellDialog) => setDialog(d) }), []);
+  const support = useStaffSupport();
+  const openSupport = support.queue?.markets.length ? () => setDialog({ kind: "griipbuddySupport" }) : undefined;
   // "Log in with Meldiq" (API 0.65.0 batch B): the consent page stands alone, without the app around it.
   if (route.section === "oauth") return <ConsentPage />;
   if (welcome !== null && welcome >= 0 && engine.device.account) return <WelcomeFlow accountId={engine.device.account.id} stage={welcome} onFinish={(section) => navigate({ section })} />;
@@ -399,7 +404,7 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
         <img src="/meldling-96.webp" width={18} height={18} alt="" draggable={false} />
         <span>{BRAND.name}</span>
       </div>
-      <Rail orgId={orgId} section={section} onDialog={ctx.open} />
+      <Rail orgId={orgId} section={section} onDialog={ctx.open} onSupport={phone ? undefined : openSupport} supportCount={support.count} />
       <div className={`workspace${settings ? "" : " with-sidebar"}`}>
         <TopBar menuOpen={drawer} onMenu={() => setDrawer((d) => !d)} onSearch={() => setDialog({ kind: "search" })} section={section} orgId={orgId} />
         <ConnectionBanner />
@@ -419,7 +424,12 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
           {full}
         </SettingsWindow>
       )}
-      <TabBar section={route.section} hidden={!!route.conversationId || route.section === "workspace" || (route.section === "settings" && route.settingsPage !== "you")} />
+      <TabBar
+        section={route.section}
+        hidden={!!route.conversationId || route.section === "workspace" || (route.section === "settings" && route.settingsPage !== "you")}
+        onSupport={openSupport}
+        supportCount={support.count}
+      />
       <Notices />
       <UnsavedChangesDialog />
       <ConfirmationDialog />
@@ -429,6 +439,7 @@ export function Shell({ onSignedOut }: { onSignedOut: () => void }) {
       <TabIndicators />
       <ConnectionRequestWatcher />
       <CallLayer />
+      {dialog?.kind === "griipbuddySupport" && openSupport && <SupportInbox support={support} onClose={() => setDialog(null)} />}
       {dialog?.kind === "sparkAssistant" && <Suspense fallback={null}><SparkAssistant onClose={() => setDialog(null)} /></Suspense>}
       {dialog?.kind === "search" && <SearchDialog orgId={orgId} onClose={() => setDialog(null)} />}
       {dialog?.kind === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}

@@ -34,5 +34,29 @@
   {
     "method": "POST",
     "path": "/v2/me/spark/threads/{id}/turns"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/griipbuddy-support/markets"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/griipbuddy-support/markets/{marketId}/cases"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}"
+  },
+  {
+    "method": "POST",
+    "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}/actions"
+  },
+  {
+    "method": "POST",
+    "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}/read"
+  },
+  {
+    "method": "GET",
+    "path": "/v2/griipbuddy-support/markets/{marketId}/cases/{caseId}/actions/{eventId}"
   }
 ]
