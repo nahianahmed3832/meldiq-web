@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../src/api/client";
 import type { Engine } from "../src/sync/engine";
-import { downloadSupportAttachment, mergeSupportPage, uploadSupportAttachment, type SupportDetail } from "../src/sync/griipBuddySupport";
+import { actOnSupportCall, downloadSupportAttachment, joinSupportCall, mergeSupportPage, readSupportCall, uploadSupportAttachment, type SupportDetail } from "../src/sync/griipBuddySupport";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -50,4 +50,29 @@ it("uses the authenticated support path for media and preserves the buffered fil
   expect(new URL(observed[0].url).searchParams.get("name")).toBe(attachment.name);
   expect(new URL(observed[1].url).pathname).toBe(`/v2/griipbuddy-support/markets/bd/cases/recipient-case/attachments/${attachment.id}`);
   await expect(downloadSupportAttachment(engine, "bd", "recipient-case", { ...attachment, size: 5 })).rejects.toThrow("verified metadata");
+});
+
+it("keeps website call actions and LiveKit grants inside the authenticated support case", async () => {
+  const api = new ApiClient("https://msg.example", { token: () => "signed-test-session", reauthenticate: async () => false });
+  const engine = { api } as Engine;
+  const id = "a76ce300-3317-4d3e-a182-b6172b5c3975";
+  const casePath = "/v2/griipbuddy-support/markets/bd/cases/recipient-case/call";
+  const active = { id, state: "ACTIVE", kind: "video", startedBy: "customer", expiresAt: "2026-11-28T12:00:00.000Z", endReason: null };
+  const event = { action: "accept", eventId: "e49180f4-55effd-4b2b-8fcf-bc12a43ea4a4", callId: id } as const;
+  const requests: Array<{ path: string; method: string; bearer: string | null; body: unknown }> = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
+    requests.push({ path, method: request.method, bearer: request.headers.get("authorization"), body: request.method === "POST" ? await request.json() : null });
+    if (path.endsWith("/token")) return Response.json({ media: { url: "wss://rtc.example", token: "test-media-grant" } });
+    return Response.json({ available: true, call: { ...active, state: request.method === "GET" ? "RINGING" : "ACTIVE" } });
+  });
+  expect((await readSupportCall(engine, "bd", "recipient-case")).call?.state).toBe("RINGING");
+  expect((await actOnSupportCall(engine, "bd", "recipient-case", event)).call).toEqual(active);
+  expect(await joinSupportCall(engine, "bd", "recipient-case", id, new AbortController().signal)).toEqual({ url: "wss://rtc.example", token: "test-media-grant" });
+  expect(requests).toEqual([
+    { path: casePath, method: "GET", bearer: "Bearer signed-test-session", body: null },
+    { path: casePath, method: "POST", bearer: "Bearer signed-test-session", body: event },
+    { path: casePath + "/token", method: "POST", bearer: "Bearer signed-test-session", body: { callId: id } },
+  ]);
 });

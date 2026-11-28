@@ -357,6 +357,39 @@
   overflow-wrap: anywhere;
 }
 
+.callControls {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 8px 16px;
+  border-block-end: 1px solid var(--border);
+  max-block-size: 35dvh;
+  overflow: auto;
+}
+
+.callActions,
+.callVideos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.callActions p {
+  margin: 0;
+}
+
+.callVideos > :empty {
+  display: none;
+}
+
+.callVideos video {
+  display: block;
+  max-height: min(20dvh, 12rem);
+  max-width: min(100%, 20rem);
+  border-radius: 8px;
+}
+
 @media (max-width: 730px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
   .workspace:global(.main) {
     grid-template-columns: minmax(0, 1fr);

@@ -2366,6 +2366,11 @@
     "invalidAttachment": "Choose a supported photo or video up to 50 MB.",
     "addAttachment": "Attach a photo or video (up to 50 MB)",
     "attachmentUploadFailed": "Could not upload this attachment. Try sending again.",
-    "uploadingAttachment": "Uploading attachment…"
+    "uploadingAttachment": "Uploading attachment…",
+    "websiteCall": "Website support call",
+    "joinCall": "Join call",
+    "callActionFailed": "The call action could not be confirmed.",
+    "callConnectionFailed": "Could not connect to the call.",
+    "callMicrophoneOff": "Unmute your microphone so the customer can hear you."
   }
 }

@@ -3,6 +3,7 @@ import type { Engine } from "./engine";
 
 const marketPath = () => "/v2/griipbuddy-support/markets";
 export const GRIIPBUDDY_SUPPORT_FEATURE = "griipbuddy-support";
+export const GRIIPBUDDY_SUPPORT_CALLS_FEATURE = "griipbuddy-support-calls";
 
 const timestamp = z.union([z.string(), z.number()]);
 export const SUPPORT_ATTACHMENT_LIMIT = 50_000_000;
@@ -73,6 +74,19 @@ export type SupportAction =
   | { action: "waiting" | "resolve" | "reopen"; expectedRevision?: number };
 export type SupportActionEvent = SupportAction & { eventId: string };
 const actionState = z.object({ state: z.enum(["pending", "bridged", "rejected"]) });
+const supportCall = z.object({
+  id: z.uuid(),
+  kind: z.enum(["audio", "video"]),
+  state: z.enum(["RINGING", "ACTIVE", "ENDED"]),
+  startedBy: z.enum(["staff", "customer"]),
+  expiresAt: z.iso.datetime(),
+  endReason: z.enum(["declined", "ended", "expired", "assignment_changed"]).nullable(),
+});
+const supportCallState = z.object({ available: z.boolean(), call: supportCall.nullable() });
+const supportCallMedia = z.object({ media: z.object({ url: z.url().startsWith("wss://"), token: z.string().min(1) }) });
+export type StaffSupportCall = z.infer<typeof supportCall>;
+export type StaffSupportCallState = z.infer<typeof supportCallState>;
+export type StaffSupportCallAction = { action: "start"; kind: StaffSupportCall["kind"] } | { action: "accept" | "decline" | "end"; callId: string };
 
 export function mergeSupportPage(current: SupportDetail | null, next: SupportDetail, requestedBefore?: number): SupportDetail {
   if (!current) return next;
@@ -138,4 +152,16 @@ export function supportRead(engine: Engine, marketId: string, caseId: string, me
 
 export function supportActionState(engine: Engine, marketId: string, caseId: string, eventId: string, signal?: AbortSignal) {
   return engine.api.json("GET", `${casePath(marketId, caseId)}/actions/${encodeURIComponent(eventId)}`, actionState, { signal });
+}
+
+export function readSupportCall(engine: Engine, marketId: string, caseId: string, signal?: AbortSignal) {
+  return engine.api.json("GET", `${casePath(marketId, caseId)}/call`, supportCallState, { signal });
+}
+
+export function actOnSupportCall(engine: Engine, marketId: string, caseId: string, action: StaffSupportCallAction & { eventId: string }, signal?: AbortSignal) {
+  return engine.api.json("POST", `${casePath(marketId, caseId)}/call`, supportCallState, { body: action, signal });
+}
+
+export async function joinSupportCall(engine: Engine, marketId: string, caseId: string, callId: string, signal: AbortSignal) {
+  return (await engine.api.json("POST", `${casePath(marketId, caseId)}/call/token`, supportCallMedia, { body: { callId }, signal })).media;
 }

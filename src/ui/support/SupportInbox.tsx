@@ -22,6 +22,7 @@ import {
 } from "../../sync/griipBuddySupport";
 import type { StaffSupport } from "./useStaffSupport";
 import { shortWhen } from "../format";
+import { SupportCallControls } from "./SupportCallControls";
 import styles from "./SupportInbox.module.css";
 
 export const supportTitle = (t: Translate) => t("workspace.supportInbox.title", { brand: "GriipBuddy" });
@@ -184,6 +185,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
           entry={selected}
           agentId={queue?.agentId ?? ""}
           attachmentsEnabled={queue?.attachmentsEnabled === true}
+          callsEnabled={support.callsEnabled}
           onBack={() => {
             const selectedButton = activeButton.current;
             setActive(null);
@@ -260,7 +262,21 @@ function CaseAttachment({ entry, item }: { entry: SupportCase; item: SupportAtta
   );
 }
 
-function CaseView({ entry, agentId, attachmentsEnabled, onBack, onChange }: { entry: SupportCase; agentId: string; attachmentsEnabled: boolean; onBack: () => void; onChange: () => Promise<void> }) {
+function CaseView({
+  entry,
+  agentId,
+  attachmentsEnabled,
+  callsEnabled,
+  onBack,
+  onChange,
+}: {
+  entry: SupportCase;
+  agentId: string;
+  attachmentsEnabled: boolean;
+  callsEnabled: boolean;
+  onBack: () => void;
+  onChange: () => Promise<void>;
+}) {
   const t = useT();
   const language = useLanguage();
   const engine = useEngine();
@@ -503,6 +519,7 @@ function CaseView({ entry, agentId, attachmentsEnabled, onBack, onChange }: { en
           <p className="muted">{[contact, entry.marketId.toUpperCase(), channelName(t, entry.channel), t(statusLabel[detail?.status ?? entry.status])].filter(Boolean).join(" · ")}</p>
         </div>
       </header>
+      {callsEnabled && detail && detail.assigneeId === agentId && detail.status !== "RESOLVED" && <SupportCallControls marketId={entry.marketId} caseId={entry.id} />}
       <div className={styles.threadContent}>
         {readError && (
           <p role="status" className="banner danger">

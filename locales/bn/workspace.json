@@ -2366,6 +2366,11 @@
     "invalidAttachment": "৫০ এমবি পর্যন্ত সমর্থিত ছবি বা ভিডিও বেছে নিন।",
     "addAttachment": "ছবি বা ভিডিও সংযুক্ত করুন (৫০ এমবি পর্যন্ত)",
     "attachmentUploadFailed": "সংযুক্তিটি আপলোড হয়নি। আবার পাঠানোর চেষ্টা করুন।",
-    "uploadingAttachment": "সংযুক্তি আপলোড হচ্ছে…"
+    "uploadingAttachment": "সংযুক্তি আপলোড হচ্ছে…",
+    "websiteCall": "ওয়েবসাইট সাপোর্ট কল",
+    "joinCall": "কলে যোগ দিন",
+    "callActionFailed": "কলের কাজটি নিশ্চিত করা যায়নি।",
+    "callConnectionFailed": "কলে সংযোগ করা যায়নি।",
+    "callMicrophoneOff": "গ্রাহক যেন শুনতে পান, সে জন্য মাইক্রোফোন চালু করুন।"
   }
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEngine, useOrbit } from "../../application/orbit";
 import { text as uiText } from "../../i18n";
-import { GRIIPBUDDY_SUPPORT_FEATURE, supportCases, supportMarkets, type SupportCase } from "../../sync/griipBuddySupport";
+import { GRIIPBUDDY_SUPPORT_CALLS_FEATURE, GRIIPBUDDY_SUPPORT_FEATURE, supportCases, supportMarkets, type SupportCase } from "../../sync/griipBuddySupport";
 
 const POLL_MS = 25_000;
 const INBOX_POLL_MS = 6_000;
@@ -17,6 +17,7 @@ type QueueState = {
 export function useStaffSupport(inInbox: boolean) {
   const engine = useEngine();
   const enabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_FEATURE));
+  const callsEnabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_CALLS_FEATURE) === true);
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [scopeUnavailable, setScopeUnavailable] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -93,6 +94,7 @@ export function useStaffSupport(inInbox: boolean) {
   const current = enabled && queue?.agentId === engine.device.userId ? queue : null;
   return {
     enabled,
+    callsEnabled,
     queue: current,
     refresh,
     scopeUnavailable,
