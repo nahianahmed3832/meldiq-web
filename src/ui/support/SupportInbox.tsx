@@ -61,6 +61,8 @@ function customerTone(id: string) {
 
 type QueueFilter = "open" | "unread" | "all";
 const PROFILE_ONLY_QUERY = "(max-width: 920px)";
+const BD_DEV_MARKET = "bd-dev";
+const marketLabel = (marketId: string) => (marketId === BD_DEV_MARKET ? "BD · Dev" : marketId.toUpperCase());
 
 export function SupportInbox({ support, onExit }: { support: StaffSupport; onExit: () => void }) {
   const t = useT();
@@ -75,6 +77,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
   const queueUnavailable = support.scopeUnavailable || support.refreshUnavailable || queue?.unavailableMarkets.some((id) => !effectiveMarket || id === effectiveMarket);
   const selected =
     !support.scopeUnavailable && active && queue?.markets.includes(active.marketId) ? (queue.cases.find((item) => item.id === active.id && item.marketId === active.marketId) ?? active) : null;
+  const selectedTextOnly = selected !== null && queue?.textOnlyMarkets?.includes(selected.marketId) === true;
   const cases =
     queue?.cases
       .filter(
@@ -124,14 +127,14 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
               </div>
             </>
           ) : null}
-          {queue && queue.markets.length > 1 && (
+          {queue && (queue.markets.length > 1 || queue.markets.includes(BD_DEV_MARKET)) && (
             <label className={styles.market}>
               {t("workspace.supportInbox.market")}
               <select className="input" value={effectiveMarket} onChange={(event) => setMarket(event.target.value)}>
                 <option value="">{t("workspace.supportInbox.allMarkets")}</option>
                 {queue.markets.map((id) => (
                   <option key={id} value={id}>
-                    {id.toUpperCase()}
+                    {marketLabel(id)}
                   </option>
                 ))}
               </select>
@@ -163,6 +166,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
             const name = customerName(t, item);
             const updated = new Date(item.updatedAt);
             const preview = item.lastMessage?.text || item.preview || t(statusLabel[item.status]);
+            const labels = [item.marketId === BD_DEV_MARKET && marketLabel(item.marketId), ...(item.labels?.slice(0, 3) ?? [])].filter(Boolean);
             return (
               <li key={`${item.marketId}/${item.id}`}>
                 <button ref={current ? activeButton : undefined} type="button" className={styles.conversation} aria-current={current || undefined} onClick={() => setActive(item)}>
@@ -170,7 +174,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
                   <span className={styles.rowContent}>
                     <strong>{name}</strong>
                     <span className={styles.preview}>{item.lastMessage?.role === "AGENT" ? `${t(roleLabel.AGENT)}: ${preview}` : preview}</span>
-                    {item.labels?.length ? <small>{item.labels.slice(0, 3).join(" · ")}</small> : null}
+                    {labels.length ? <small>{labels.join(" · ")}</small> : null}
                   </span>
                   <span className={styles.rowMeta}>
                     {Number.isFinite(updated.getTime()) && <time dateTime={updated.toISOString()}>{shortWhen(updated.getTime())}</time>}
@@ -187,8 +191,8 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
           key={JSON.stringify([selected.marketId, selected.id])}
           entry={selected}
           agentId={queue?.agentId ?? ""}
-          attachmentsEnabled={queue?.attachmentsEnabled === true}
-          callsEnabled={support.callsEnabled}
+          attachmentsEnabled={queue?.attachmentsEnabled === true && !selectedTextOnly}
+          callsEnabled={support.callsEnabled && !selectedTextOnly}
           onBack={() => {
             const selectedButton = activeButton.current;
             setActive(null);
@@ -608,7 +612,11 @@ function CaseView({
             <h1 ref={heading} tabIndex={-1}>
               <span className="ellipsis">{name}</span>
             </h1>
-            <p className="ellipsis">{contact || [entry.marketId.toUpperCase(), channelName(t, entry.channel)].join(" · ")}</p>
+            <p className="ellipsis">
+              {entry.marketId === BD_DEV_MARKET
+                ? [marketLabel(entry.marketId), contact || channelName(t, entry.channel)].join(" · ")
+                : contact || [marketLabel(entry.marketId), channelName(t, entry.channel)].join(" · ")}
+            </p>
           </div>
           <div ref={setCallToolbar} className={styles.headerCalls} />
           <button
@@ -828,7 +836,7 @@ function CaseView({
                     )}
                   </div>
                 )}
-                {mode === "reply" && attachmentDraft && (
+                {mode === "reply" && attachmentsEnabled && attachmentDraft && (
                   <div className={styles.selectedAttachment}>
                     <Paperclip size={16} aria-hidden="true" />
                     <span className="ellipsis">{attachmentDraft.file.name}</span>
@@ -915,7 +923,7 @@ function CaseView({
                 <div>
                   <dt>{t("workspace.supportInbox.market")}</dt>
                   <dd>
-                    {entry.marketId.toUpperCase()} · {channelName(t, entry.channel)}
+                    {marketLabel(entry.marketId)} · {channelName(t, entry.channel)}
                   </dd>
                 </div>
                 <div>

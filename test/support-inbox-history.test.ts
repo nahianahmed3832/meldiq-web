@@ -9,6 +9,7 @@ import {
   mergeSupportPage,
   readSupportCall,
   reconcileStaffQueue,
+  supportMarkets,
   uploadSupportAttachment,
   type SupportCase,
   type SupportDetail,
@@ -65,6 +66,21 @@ it("retains still-authorized cases on a transport fault and prunes denied market
   expect(reconcileStaffQueue(forbidden, scope, [fulfilled([changed]), fulfilled([sg])]).markets).toEqual(["bd", "sg"]);
   expect(reconcileStaffQueue(partial, { ...scope, markets: ["bd"] }).cases).toEqual([changed]);
   expect(reconcileStaffQueue(partial, { ...scope, agentId: "different" }).cases).toEqual([]);
+});
+
+it("decodes the optional text-only market capability and preserves it through queue reconciliation", async () => {
+  const api = new ApiClient("https://msg.example", { token: () => "signed-test-session", reauthenticate: async () => false });
+  const engine = { api } as Engine;
+  const original = { markets: ["bd"], agentId: "agent", attachmentsEnabled: true };
+  const restricted = { ...original, markets: ["bd", "bd-dev"], textOnlyMarkets: ["bd-dev"] };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(original)).mockResolvedValueOnce(Response.json(restricted)));
+
+  const previous = reconcileStaffQueue(null, await supportMarkets(engine));
+  expect(previous.textOnlyMarkets).toBeUndefined();
+  const current = reconcileStaffQueue(previous, await supportMarkets(engine));
+  expect(current.attachmentsEnabled).toBe(true);
+  expect(current.markets).toEqual(["bd", "bd-dev"]);
+  expect(current.textOnlyMarkets).toEqual(["bd-dev"]);
 });
 
 describe("staff support history", () => {

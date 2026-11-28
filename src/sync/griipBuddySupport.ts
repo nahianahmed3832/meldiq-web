@@ -62,7 +62,12 @@ const caseDetail = z.object({
     ),
   }),
 });
-const markets = z.object({ markets: z.array(z.string()), agentId: z.string(), attachmentsEnabled: z.boolean().optional() });
+const markets = z.object({
+  markets: z.array(z.string()),
+  agentId: z.string(),
+  attachmentsEnabled: z.boolean().optional(),
+  textOnlyMarkets: z.array(z.string()).optional(),
+});
 
 export type SupportCase = z.infer<typeof marketCases>["cases"][number];
 export type SupportDetail = z.infer<typeof caseDetail>["case"];
