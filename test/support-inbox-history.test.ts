@@ -9,6 +9,7 @@ import {
   mergeSupportPage,
   readSupportCall,
   reconcileStaffQueue,
+  supportDetail,
   supportMarkets,
   uploadSupportAttachment,
   type SupportCase,
@@ -84,6 +85,25 @@ it("decodes the optional text-only market capability and preserves it through qu
 });
 
 describe("staff support history", () => {
+  it("decodes reply attribution while keeping unnamed history and reply text", async () => {
+    const api = new ApiClient("https://msg.example", { token: () => "signed-test-session", reauthenticate: async () => false });
+    const engine = { api } as Engine;
+    const reply = { role: "AGENT", visibility: "PUBLIC", text: "Support reply", createdAt: 1 };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ case: {
+      id: "support-case", marketId: "bd", channel: "website", status: "OPEN", assigneeId: "agent", updatedAt: 3,
+      messages: [
+        { ...reply, id: "first" },
+        { ...reply, id: "second", authorName: "Razia Staff" },
+        { ...reply, id: "third", authorName: " " },
+      ],
+    } })));
+
+    const detail = await supportDetail(engine, "bd", "support-case");
+    expect(detail.messages.map(({ authorName, text }) => [authorName, text])).toEqual([
+      [undefined, "Support reply"], ["Razia Staff", "Support reply"], [undefined, "Support reply"],
+    ]);
+  });
+
   it("retains newer delivery state and ignores a page whose cursor is no longer current", () => {
     const latest: SupportDetail = {
       id: "support-case",

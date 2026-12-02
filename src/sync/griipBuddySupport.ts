@@ -58,6 +58,7 @@ const caseDetail = z.object({
         role: z.enum(["CUSTOMER", "AGENT", "SYSTEM"]),
         visibility: z.enum(["PUBLIC", "INTERNAL"]),
         text: z.string(),
+        authorName: z.string().trim().min(1).max(200).optional().catch(undefined),
         createdAt: timestamp,
         delivery: z.enum(["accepted", "bridged", "delivered"]).optional(),
         attachment: attachment.optional(),

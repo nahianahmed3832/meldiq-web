@@ -44,6 +44,10 @@ const workflowLabels: ReadonlyMap<string, MessageKey> = new Map([
   ["reopen", "workspace.interface.reopen_a886d1d"],
 ] as const);
 
+function staffReplyAuthor(item?: SupportDetail["messages"][number]) {
+  return item?.role === "AGENT" && item.visibility === "PUBLIC" ? item.authorName : undefined;
+}
+
 function timelineText(t: Translate, item: SupportDetail["messages"][number], staff: SupportDetail["assignableStaff"]) {
   if (item.role !== "SYSTEM") return item.text;
   const [action, actor, target] = item.text.split(" · ");
@@ -802,9 +806,11 @@ function CaseView({
                   const time = new Date(item.createdAt).getTime();
                   const prevTime = previous ? new Date(previous.createdAt).getTime() : NaN;
                   const newDay = Number.isFinite(time) && !sameDay(time, prevTime);
-                  const showAuthor = newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility || time - prevTime > 5 * 60_000;
+                  const author = staffReplyAuthor(item);
+                  const showAuthor = newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility ||
+                    staffReplyAuthor(previous) !== author || time - prevTime > 5 * 60_000;
                   const isInternal = item.visibility === "INTERNAL" && item.role !== "SYSTEM";
-                  const senderName = item.role === "CUSTOMER" ? name : isInternal ? t("workspace.supportInbox.internalNote") : supportTitle(t);
+                  const senderName = item.role === "CUSTOMER" ? name : isInternal ? t("workspace.supportInbox.internalNote") : author ?? supportTitle(t);
                   return (
                     <Fragment key={item.id}>
                       {newDay && (
