@@ -10,6 +10,8 @@ import { SessionManager } from "../sync/session";
 import { notificationPath, SW_OPEN, SW_WAKE } from "./messages";
 import { loadWakePrefs, showWakeNoticeOnce } from "./swPrefs";
 import { DEFAULT_WAKE_COPY, type WakeNotice, wakeBatch, type WakePrefs } from "./wakeRules";
+import { supportAlerts, supportTag } from "../sync/supportAlerts";
+import { paused } from "../sync/status";
 import { shellHandler, type FetchEventLike } from "./shell";
 
 /**
@@ -113,11 +115,12 @@ async function lookUp(): Promise<{ notices: WakeNotice[]; identities: Record<str
   const session = new SessionManager("", device, () => undefined);
   if (!(await session.reauthenticate())) return { notices: [], identities: {}, deviceId: device.deviceId, database: store.name };
   const api = new ApiClient("", session);
-  const [{ items }, { conversations }, { user }, saved] = await Promise.all([
+  const [{ items }, { conversations }, { user }, saved, support] = await Promise.all([
     api.json("GET", "/v1/queue?limit=200", zQueue),
     api.json("GET", "/v1/conversations", zConversations),
     api.json("GET", "/v1/users/me", z.object({ user: zProfile })),
     loadWakePrefs().catch(() => null),
+    supportAlerts(api, AbortSignal.timeout(5000)).catch(() => null),
   ]);
   const byId = Object.fromEntries(conversations.map((c) => [c.id, c]));
   const docs = [...new Set(items.map((it) => workspaceOf(byId[it.conversationId]?.orgId ?? null)))];
@@ -131,8 +134,18 @@ async function lookUp(): Promise<{ notices: WakeNotice[]; identities: Record<str
     }),
   );
   nav[PERSONAL] ??= undefined;
+  const prefs = saved ?? defaultPrefs();
+  const batch = wakeBatch({ me: device.userId, now: Date.now(), items, conversations: byId, nav, prefs, pausedUntil: user.notificationsPausedUntil ?? null });
+  if (prefs.notifications && !paused(user.notificationsPausedUntil ?? null, Date.now())) {
+    for (const alert of support?.alerts ?? []) {
+      const tag = supportTag(alert.caseId);
+      batch.notices.push({ tag, title: prefs.notificationText ? "GriipBuddy Support" : "Meldiq",
+        body: (prefs.copy ?? DEFAULT_WAKE_COPY).newMessage, url: "/griipbuddy-support", call: false });
+      batch.identities[tag] = String(alert.sequence);
+    }
+  }
   return {
-    ...wakeBatch({ me: device.userId, now: Date.now(), items, conversations: byId, nav, prefs: saved ?? defaultPrefs(), pausedUntil: user.notificationsPausedUntil ?? null }),
+    ...batch,
     deviceId: device.deviceId,
     database: store.name,
   };

@@ -43,7 +43,7 @@ const lookedAt = (): boolean => document.visibilityState === "visible" && docume
  * looked at (src/application/webPush.ts shows it), and otherwise the in-app chime. Never both: a system notification
  * with sound already makes one.
  */
-function notify(title: string, body: string, conversationId: string, database: string, href: string | null): void {
+export function notify(title: string, body: string, conversationId: string, database: string, href: string | null): void {
   const p = getPrefs();
   const system = allowed() && !lookedAt();
   // Meldiq's own chime when it can play (the browser's notification is then silent, so there's one sound, and one

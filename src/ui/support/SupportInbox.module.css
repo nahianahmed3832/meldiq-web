@@ -618,3 +618,17 @@
 }
 .markerPanel select { width: 100%; min-width: 0; }
 .markerPanel label { color: var(--text-3); }
+
+.staffName { color: var(--accent-text); }
+.customerName { color: var(--text); }
+.attachment { position: relative; width: fit-content; max-width: 100%; }
+.photo { display: block; max-width: 100%; padding: 0; border: 1px solid var(--hairline); border-radius: 16px; overflow: hidden; cursor: zoom-in; }
+.photo img { max-height: min(42dvh, 300px); max-width: min(100%, 360px); border-radius: 0; }
+.mediaLoading { padding: 14px 18px; border-radius: 14px; background: var(--surface-hover); color: var(--text-3); }
+.attachment .saveImage, .viewer button {
+  position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center;
+  height: 38px; width: 38px; background: rgb(0 0 0 / 65%); color: white; border-radius: 50%; cursor: pointer;
+}
+.viewer { position: fixed; margin: auto; max-width: 94vw; max-height: 94dvh; border: none; padding: 0; background: transparent; }
+.viewer::backdrop { background: rgb(0 0 0 / 82%); }
+.attachment .viewer img { max-width: 92vw; max-height: 90dvh; }

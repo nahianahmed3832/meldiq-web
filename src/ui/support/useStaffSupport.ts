@@ -1,3 +1,8 @@
+import { notify } from "../../application/boot";
+import { getPrefs } from "../../application/prefs";
+import { paused } from "../../sync/status";
+import { supportAlerts, supportTag } from "../../sync/supportAlerts";
+import { showWakeNoticeOnce } from "../../sw/swPrefs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useEngine, useOrbit } from "../../application/orbit";
@@ -24,7 +29,6 @@ export function useStaffSupport(inInbox: boolean) {
   const [scopeUnavailable, setScopeUnavailable] = useState(false);
   const [refreshUnavailable, setRefreshUnavailable] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const observed = useRef(new Map<string, Map<string, { sequence: number; assignedHere: boolean }>>());
   const refresh = useCallback(async () => {
     if (!enabled || document.visibilityState === "hidden") return;
     request.current?.abort();
@@ -34,7 +38,6 @@ export function useStaffSupport(inInbox: boolean) {
       setScopeUnavailable(true);
       setRefreshUnavailable(false);
       setQueue(null);
-      observed.current.clear();
     };
     const clearDeadline = expireStaffRead(request, attempt, 18_000, () => setRefreshUnavailable(true));
     try {
@@ -58,7 +61,6 @@ export function useStaffSupport(inInbox: boolean) {
                 request.current = null;
                 attempt.abort();
               } else if (cause.status === 403) {
-                observed.current.delete(market);
                 setQueue((previous) =>
                   previous?.agentId === scope.agentId
                     ? {
@@ -76,34 +78,8 @@ export function useStaffSupport(inInbox: boolean) {
         }),
       );
       if (attempt.signal.aborted) return;
-      let hasNewMessage = false;
-      for (const [index, result] of results.entries()) {
-        if (result.status !== "fulfilled") continue;
-        const market = scope.markets[index]!;
-        const previous = observed.current.get(market);
-        const positions = new Map(
-          result.value.map((item) => [
-            item.id,
-            {
-              sequence: item.customerSequence ?? 0,
-              assignedHere: item.assigneeId === scope.agentId,
-            },
-          ]),
-        );
-        if (
-          previous &&
-          result.value.some((item) => {
-            if (!isUnreadForStaff(item, scope.agentId)) return false;
-            const visited = previous.get(item.id);
-            return (item.customerSequence ?? 0) > (visited?.sequence ?? 0) || (item.assigneeId === scope.agentId && !visited?.assignedHere);
-          })
-        )
-          hasNewMessage = true;
-        observed.current.set(market, positions);
-      }
       setRefreshUnavailable(false);
       setQueue((previous) => reconcileStaffQueue(previous, scope, results));
-      if (hasNewMessage) engine.notice("info", [uiText("workspace.supportInbox.title", { brand: "GriipBuddy" }), uiText("workspace.interface.unread_messages_5b1aa06")].join(" · "));
     } catch (cause) {
       if (!attempt.signal.aborted) {
         if (cause instanceof ApiError && [401, 403].includes(cause.status)) revokeScope();
@@ -117,7 +93,6 @@ export function useStaffSupport(inInbox: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    const notices = observed.current;
     const reload = () => {
       if (!request.current) void refresh();
     };
@@ -128,7 +103,6 @@ export function useStaffSupport(inInbox: boolean) {
     return () => {
       request.current?.abort();
       request.current = null;
-      notices.clear();
       window.clearInterval(interval);
       window.removeEventListener("online", reload);
       document.removeEventListener("visibilitychange", reload);
@@ -136,6 +110,44 @@ export function useStaffSupport(inInbox: boolean) {
   }, [enabled, inInbox, refresh]);
 
   const current = enabled && queue?.agentId === engine.device.userId ? queue : null;
+  const hasAccess = Boolean(current?.markets.length);
+  useEffect(() => {
+    if (!hasAccess) return;
+    const controller = new AbortController();
+    let busy = false;
+    const check = async () => {
+      if (busy || controller.signal.aborted) return;
+      busy = true;
+      try {
+        const { alerts } = await supportAlerts(engine.api, controller.signal);
+        for (const item of alerts) {
+          const tag = supportTag(item.caseId);
+          if (controller.signal.aborted) return;
+          await showWakeNoticeOnce(engine.device.deviceId, tag, String(item.sequence), async () => {
+            if (controller.signal.aborted || !getPrefs().notifications ||
+                paused(engine.state.get().me?.notificationsPausedUntil ?? null, Date.now())) return;
+            const focused = document.visibilityState === "visible" && document.hasFocus();
+            if (focused && document.querySelector("[data-support-case]")?.getAttribute("data-support-case") === item.caseId) return;
+            const title = uiText("workspace.supportInbox.title", { brand: "GriipBuddy" });
+            const body = uiText("workspace.side_new_message");
+            notify(title, body, tag, engine.store.name, "/griipbuddy-support");
+            if (focused) engine.notice("info", title + " · " + body);
+          });
+        }
+      } catch { /* A transient failure is retried without clearing the queue. */ }
+      finally { busy = false; }
+    };
+    void check();
+    const timer = window.setInterval(check, 5000);
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("online", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [engine, hasAccess]);
   return {
     enabled,
     callsEnabled,

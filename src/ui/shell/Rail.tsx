@@ -1,6 +1,6 @@
 import { useLocaleRender } from "../../i18n/Localized";
 import { text as uiText } from "../../i18n";
-import { CheckCheck, Compass, LogIn, MessageSquarePlus, Plus, UsersRound } from "lucide-react";
+import { CheckCheck, Compass, LogIn, MessageSquareText, MessageSquarePlus, Plus, UsersRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { useScrollStrip } from "../components/scrollStrip";
 import { type DragItem, useDragSort } from "../components/dragSort";
@@ -139,7 +139,7 @@ export function Rail({
           onClick={onSupport}
           style={{ position: "relative" }}
         >
-          <img src="/griipbuddy-support.png" width={36} height={36} alt="" draggable={false} />
+          <MessageSquareText size={26} strokeWidth={2} aria-hidden="true" />
           {supportCount > 0 && (
             <span className="count accent" aria-hidden="true" style={{ position: "absolute", insetInlineEnd: -2, bottom: -2 }}>
               {capCount(supportCount)}

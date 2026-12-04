@@ -1,4 +1,4 @@
-import { ArrowLeft, Ellipsis, MessageSquareText, Mic, Paperclip, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, Download, Ellipsis, MessageSquareText, Mic, Paperclip, RefreshCw, Search, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { useEngine } from "../../application/orbit";
@@ -141,7 +141,7 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()) : [];
 
   return (
-    <section className={`main ${styles.workspace}`} aria-label={supportTitle(t)} data-has-case={selected ? true : undefined}>
+    <section className={`main ${styles.workspace}`} aria-label={supportTitle(t)} data-has-case={selected ? true : undefined} data-support-case={selected?.id}>
       <aside className={`sidebar ${styles.queue}`} aria-labelledby="griip-support-heading">
         <header className={styles.queueHeader}>
           <div className={styles.heading}>
@@ -281,57 +281,81 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
   );
 }
 
-function CaseAttachment({ entry, item }: { entry: SupportCase; item: SupportAttachment }) {
+function CaseAttachment({ entry, item, onMediaLoad }: { entry: SupportCase; item: SupportAttachment; onMediaLoad: () => void }) {
   const t = useT();
   const engine = useEngine();
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   const [source, setSource] = useState("");
   const request = useRef<AbortController>(null);
   const url = useRef("");
-  useEffect(
-    () => () => {
-      request.current?.abort();
-      if (url.current) URL.revokeObjectURL(url.current);
-    },
-    [],
-  );
-
-  async function open() {
+  const root = useRef<HTMLDivElement>(null);
+  const viewer = useRef<HTMLDialogElement>(null);
+  const image = item.contentType.startsWith("image/");
+  const audio = item.contentType.startsWith("audio/");
+  const [retry, setRetry] = useState(0);
+  const {marketId, id: caseId} = entry;
+  const {id, name, contentType, size} = item;
+  useEffect(() => {
     const attempt = new AbortController();
-    request.current?.abort();
     request.current = attempt;
-    setState("loading");
-    try {
-      const blob = await downloadSupportAttachment(engine, entry.marketId, entry.id, item, attempt.signal);
-      if (attempt.signal.aborted) return;
-      url.current = URL.createObjectURL(blob);
-      setSource(url.current);
-      setState("idle");
-    } catch {
-      if (!attempt.signal.aborted) setState("failed");
+    let started = false;
+    setSource("");
+    setState("idle");
+    async function load() {
+      if (started || attempt.signal.aborted) return;
+      started = true;
+      setState("loading");
+      try {
+        const blob = await downloadSupportAttachment(engine, marketId, caseId, {id,name,contentType,size}, attempt.signal);
+        if (attempt.signal.aborted) return;
+        url.current = URL.createObjectURL(blob);
+        setSource(url.current);
+        setState("idle");
+      } catch {
+        if (!attempt.signal.aborted) setState("failed");
+      }
     }
-  }
+    let observer: IntersectionObserver | undefined;
+    if (retry || ((image || audio) && typeof IntersectionObserver === "undefined")) void load();
+    else if ((image || audio) && root.current) {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting)) { observer?.disconnect(); void load(); }
+      }, { root: root.current.closest("ol"), rootMargin: "400px" });
+      observer.observe(root.current);
+    }
+    return () => {
+      observer?.disconnect();
+      attempt.abort();
+      if (url.current) URL.revokeObjectURL(url.current);
+      url.current = "";
+    };
+  }, [engine, marketId, caseId, id, name, contentType, size, image, audio, retry]);
 
+  const openLabel = t("workspace.supportInbox.openAttachment", { name });
+  const saveLabel = t("workspace.supportInbox.downloadAttachment");
   return (
-    <div className={styles.attachment}>
-      {source && item.contentType.startsWith("image/") && <img src={source} alt={item.name} />}
-      {source && item.contentType.startsWith("video/") && <video src={source} controls playsInline preload="metadata" aria-label={item.name} />}
-      {source && item.contentType.startsWith("audio/") && <audio src={source} controls preload="metadata" aria-label={item.name} />}
-      {!source && (
-        <button type="button" className="btn" disabled={state === "loading"} onClick={() => void open()}>
-          {state === "loading" ? t("common.status.loading") : t("workspace.supportInbox.openAttachment", { name: item.name })}
+    <div ref={root} className={styles.attachment}>
+      {source && image && state !== "failed" && <>
+        <button type="button" className={styles.photo} onClick={() => viewer.current?.showModal()} aria-label={openLabel}>
+          <img src={source} alt={name} onError={() => setState("failed")} onLoad={onMediaLoad} />
+        </button>
+        <dialog className={styles.viewer} ref={viewer} onClick={e => { if (e.target === e.currentTarget) viewer.current?.close(); }}>
+          <img src={source} alt={name} />
+          <button type="button" aria-label={t("common.actions.close")} onClick={() => viewer.current?.close()}><X size={22}/></button>
+        </dialog>
+      </>}
+      {source && contentType.startsWith("video/") && <video src={source} controls playsInline preload="metadata" aria-label={name} />}
+      {source && audio && <audio src={source} controls preload="metadata" aria-label={name} />}
+      {!source && (image || audio) && state !== "failed" && <div className={styles.mediaLoading} aria-busy="true">{t("common.status.loading")}</div>}
+      {((!source && !image && !audio) || state === "failed") && (
+        <button type="button" className="btn" disabled={state === "loading"} onClick={() => setRetry(n => n + 1)}>
+          {state === "loading" ? t("common.status.loading") : openLabel}
         </button>
       )}
-      {source && (
-        <a href={source} download={item.name}>
-          {t("workspace.supportInbox.downloadAttachment")}
-        </a>
-      )}
-      {state === "failed" && (
-        <p role="status" className="muted">
-          {t("workspace.supportInbox.attachmentUnavailable")}
-        </p>
-      )}
+      {source && <a className={image && state !== "failed" ? styles.saveImage : undefined} href={source} download={name} title={saveLabel} aria-label={saveLabel}>
+        {image && state !== "failed" ? <Download size={18}/> : saveLabel}
+      </a>}
+      {state === "failed" && <p role="status" className="muted">{t("workspace.supportInbox.attachmentUnavailable")}</p>}
     </div>
   );
 }
@@ -472,7 +496,7 @@ function CaseView({
       }
     };
     load();
-    const interval = window.setInterval(load, 9000);
+    const interval = window.setInterval(load, 5000);
     window.addEventListener("online", load);
     document.addEventListener("visibilitychange", load);
     return () => {
@@ -878,7 +902,7 @@ function CaseView({
                   const prevTime = previous ? new Date(previous.createdAt).getTime() : NaN;
                   const newDay = Number.isFinite(time) && !sameDay(time, prevTime);
                   const author = staffReplyAuthor(item);
-                  const showAuthor = Boolean(author) || newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility ||
+                  const showAuthor = newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility ||
                     staffReplyAuthor(previous) !== author || time - prevTime > 5 * 60_000;
                   const isInternal = item.visibility === "INTERNAL" && item.role !== "SYSTEM";
                   const senderName = item.role === "CUSTOMER" ? name : isInternal ? t("workspace.supportInbox.internalNote") : author ?? supportTitle(t);
@@ -906,8 +930,7 @@ function CaseView({
                               <Avatar
                                 name={senderName}
                                 colorIndex={item.role === "CUSTOMER" ? color : 4}
-                                size={36}
-                                photoUrl={item.role === "AGENT" ? "/griipbuddy-support.png" : undefined}
+                                size={38}
                                 decorative
                               />
                             ) : Number.isFinite(time) ? (
@@ -917,12 +940,15 @@ function CaseView({
                           <div className={styles.messageBody}>
                             {showAuthor && (
                               <div className="msg-head">
-                                <strong>{senderName}</strong>
+                                <strong className={item.role === "AGENT" ? styles.staffName : styles.customerName}>{senderName}</strong>
                                 {Number.isFinite(time) && <time dateTime={new Date(time).toISOString()}>{clock(time)}</time>}
                               </div>
                             )}
                             {item.text && <div className="msg-text">{item.text}</div>}
-                            {item.attachment && <CaseAttachment entry={entry} item={item.attachment} />}
+                            {item.attachment && <CaseAttachment key={item.attachment.id} entry={entry} item={item.attachment} onMediaLoad={() => {
+                              const list = timeline.current;
+                              if (list && pinLatest.current) list.scrollTop = list.scrollHeight;
+                            }} />}
                             {item.role === "AGENT" && item.visibility === "PUBLIC" && item.delivery && (
                               <small className={"msg-meta" + (item.delivery === "delivered" ? " read" : "")}>
                                 {item.sequence !== undefined && item.sequence <= (detail.customerRead ?? 0) ? t("workspace.supportInbox.team.seen") : t(
@@ -1016,12 +1042,6 @@ function CaseView({
                       </button>
                     </>
                   )}
-                  {mode === "reply" && voiceSupported && (
-                    <button className="icon-btn" type="button" aria-label={t("workspace.supportInbox.recordVoiceNote")} title={t("workspace.supportInbox.recordVoiceNote")}
-                      disabled={locked || !allowCompose || Boolean(attachmentDraft)} onClick={() => setVoiceOpen(true)}>
-                      <Mic size={19} aria-hidden="true" />
-                    </button>
-                  )}
                   <textarea
                     ref={messageInput}
                     id="griip-support-message"
@@ -1039,6 +1059,12 @@ function CaseView({
                       }
                     }}
                   />
+                  {mode === "reply" && voiceSupported && !draft.trim() && !attachmentDraft ? (
+                    <button className="send-btn" type="button" aria-label={t("workspace.supportInbox.recordVoiceNote")} title={t("workspace.supportInbox.recordVoiceNote")}
+                      disabled={locked || !allowCompose || Boolean(attachmentDraft)} onClick={() => setVoiceOpen(true)}>
+                      <Mic size={19} aria-hidden="true" />
+                    </button>
+                  ) : (
                   <button
                     type="submit"
                     className="send-btn"
@@ -1048,6 +1074,7 @@ function CaseView({
                   >
                     <Icon name="communication.send" size={18} />
                   </button>
+                  )}
                 </div>
               </form>}
             </>
