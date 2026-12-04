@@ -19,6 +19,7 @@ import {
   type SupportAttachment,
   type SupportCase,
   type SupportDetail,
+  type SupportMarkers,
 } from "../../sync/griipBuddySupport";
 import { baseMime, voiceFileName, voiceMime } from "../../sync/voice";
 import type { StaffSupport } from "./useStaffSupport";
@@ -38,6 +39,8 @@ const identityName = (t: Translate, identity: SupportCase["identity"]) =>
   t(identity === "shopper" ? "workspace.supportInbox.signedInCustomer" : identity === "guest" ? "workspace.supportInbox.guestSession" : "workspace.supportInbox.customer");
 const workflowLabels: ReadonlyMap<string, MessageKey> = new Map([
   ["assign", "workspace.supportInbox.assign"],
+  ["setMarkers", "workspace.supportInbox.team.markers"],
+  ["setLabels", "workspace.supportInbox.staffLabels"],
   ["claim", "workspace.supportInbox.claim"],
   ["waiting", statusLabel.WAITING],
   ["resolve", statusLabel.RESOLVED],
@@ -65,7 +68,32 @@ function customerTone(id: string) {
   return Number.parseInt(id.slice(0, 2), 16) || 0;
 }
 
-type QueueFilter = "open" | "unread" | "all";
+const folderFilters = ["followUp", "mine", "done", "spam", "flagged", "trash"] as const;
+type QueueFilter = "open" | "unread" | "all" | typeof folderFilters[number];
+const leads = ["intake", "interested", "qualified", "converted", "lost"] as const;
+const orderStages = ["placed", "accepted", "processing", "shipped", "delivered", "cancelled", "returned"] as const;
+export function matchesQueue(item: SupportCase, filter: QueueFilter, agentId?: string) {
+  const folder = item.markers?.folder ?? "inbox";
+  if (filter === "spam" || filter === "trash") return folder === filter;
+  if (folder === "trash" || folder === "spam") return false;
+  if (filter === "all") return true;
+  if (filter === "done") return folder === "done" || item.status === "RESOLVED";
+  if (filter === "followUp") return item.markers?.followUp;
+  if (filter === "flagged") return item.markers?.flagged;
+  if (folder === "done" || item.status === "RESOLVED") return false;
+  if (filter === "mine") return item.assigneeId === agentId;
+  return filter === "open" || item.unread;
+}
+function markerLabels(t: Translate, item: SupportCase) {
+  const m = item.markers;
+  return [
+    m?.followUp && "★ " + t("workspace.supportInbox.team.followUp"),
+    m?.flagged && "⚑ " + t("workspace.supportInbox.team.flagged"),
+    m?.folder && m.folder !== "inbox" && t(`workspace.supportInbox.team.${m.folder}`),
+    m?.lead && t(`workspace.supportInbox.team.${m.lead}`),
+    m?.order && t(`workspace.supportInbox.team.${m.order}`),
+  ].filter((value): value is string => Boolean(value));
+}
 const PROFILE_ONLY_QUERY = "(max-width: 920px)";
 const BD_DEV_MARKET = "bd-dev";
 const marketLabel = (marketId: string) => (marketId === BD_DEV_MARKET ? "BD · Dev" : marketId.toUpperCase());
@@ -96,9 +124,9 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
       .filter(
         (item) =>
           (!effectiveMarket || item.marketId === effectiveMarket) &&
-          (filter === "unread" ? item.unread : filter === "all" || item.status !== "RESOLVED") &&
+          matchesQueue(item, filter, queue.agentId) &&
           (!keyword ||
-            [customerName(t, item), item.customer?.maskedContact, item.issueId, item.lastMessage?.text ?? item.preview, ...(item.labels ?? [])].some((part) => part?.toLocaleLowerCase().includes(keyword))),
+            [customerName(t, item), item.assigneeName, ...markerLabels(t, item), item.customer?.maskedContact, item.issueId, item.lastMessage?.text ?? item.preview, ...(item.labels ?? [])].some((part) => part?.toLocaleLowerCase().includes(keyword))),
       )
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()) ?? [];
   const customers = new Map<string, SupportCase[]>();
@@ -147,6 +175,12 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
                 <button type="button" className="btn" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
                   {t("workspace.supportInbox.allConversations")}
                 </button>
+                <select className={"input " + styles.folderFilter} aria-label={t("workspace.supportInbox.team.folder")}
+                  value={folderFilters.find((key) => key === filter) ?? ""}
+                  onChange={(event) => setFilter((event.target.value || "open") as QueueFilter)}>
+                  <option value="">{t("workspace.supportInbox.team.folder")}</option>
+                  {folderFilters.map((key) => <option key={key} value={key}>{t(`workspace.supportInbox.team.${key}`)}</option>)}
+                </select>
               </div>
             </>
           ) : null}
@@ -190,14 +224,18 @@ export function SupportInbox({ support, onExit }: { support: StaffSupport; onExi
             const name = customerName(t, item);
             const updated = new Date(item.updatedAt);
             const preview = item.lastMessage?.text || item.preview || t(statusLabel[item.status]);
+            const owners = [...new Set(issues.flatMap((issue) => issue.assigneeName ? [issue.assigneeName] : []))].join(", ");
+            const badges = [...new Set(issues.flatMap((issue) => markerLabels(t, issue)))];
             const labels = [item.marketId === BD_DEV_MARKET && marketLabel(item.marketId), ...(item.labels?.slice(0, 3) ?? [])].filter(Boolean);
             return (
               <li key={key}>
-                <button ref={current ? activeButton : undefined} type="button" className={styles.conversation} aria-current={current || undefined} onClick={() => setActive(current ? selected : item)}>
+                <button ref={current ? activeButton : undefined} type="button" className={styles.conversation} aria-current={current || undefined} onClick={() => setActive(current && selected && issues.some(issue => issue.id === selected.id) ? selected : item)}>
                   <Avatar name={name} colorIndex={customerTone(item.id)} size={37} decorative />
                   <span className={styles.rowContent}>
                     <strong>{name}</strong>
                     <span className={styles.preview}>{item.lastMessage?.role === "AGENT" ? `${t(roleLabel.AGENT)}: ${preview}` : preview}</span>
+                    {owners && <small className={styles.owner} title={owners}>{t("workspace.supportInbox.team.owner")} · {owners}</small>}
+                    {badges.length > 0 && <span className={styles.badges}>{badges.map((badge) => <span key={badge}>{badge}</span>)}</span>}
                     {labels.length ? <small>{labels.join(" · ")}</small> : null}
                   </span>
                   <span className={styles.rowMeta}>
@@ -474,10 +512,11 @@ function CaseView({
     const row = Array.from(list.querySelectorAll<HTMLElement>("[data-message-id]")).find((item) => item.dataset.messageId === message.id);
     if (!row) return;
     const markIfVisible = () => {
-      if (document.visibilityState !== "visible" || !list.getClientRects().length || seen.current === message.id) return;
+      if (document.visibilityState !== "visible" || !document.hasFocus() || !list.getClientRects().length || seen.current === message.id) return;
       const visible = list.getBoundingClientRect();
       const bounds = row.getBoundingClientRect();
-      if (bounds.bottom <= visible.top || bounds.top >= visible.bottom) return;
+      const overlap = Math.min(bounds.bottom, visible.bottom, window.innerHeight) - Math.max(bounds.top, visible.top, 0);
+      if (overlap < Math.min(24, bounds.height) || bounds.height <= 0 || bounds.right <= 0 || bounds.left >= window.innerWidth) return;
       seen.current = message.id;
       void supportRead(engine, entry.marketId, entry.id, message.id)
         .then(({ through }) => {
@@ -489,14 +528,22 @@ function CaseView({
           if (seen.current === message.id) seen.current = "";
         });
     };
-    markIfVisible();
-    list.addEventListener("scroll", markIfVisible, { passive: true });
-    document.addEventListener("visibilitychange", markIfVisible);
-    window.addEventListener("resize", markIfVisible);
+    let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(markIfVisible, 450);
+    };
+    schedule();
+    list.addEventListener("scroll", schedule, { passive: true });
+    document.addEventListener("visibilitychange", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("focus", schedule);
     return () => {
-      list.removeEventListener("scroll", markIfVisible);
-      document.removeEventListener("visibilitychange", markIfVisible);
-      window.removeEventListener("resize", markIfVisible);
+      window.clearTimeout(timer);
+      list.removeEventListener("scroll", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("focus", schedule);
     };
   }, [detail, engine, entry.marketId, entry.id, onChange, threadHidden]);
 
@@ -547,9 +594,16 @@ function CaseView({
   const locked = Boolean(pending) || sending || uploading || Boolean(detail?.queuedActions);
   const canClaim = Boolean(detail && detail.status !== "RESOLVED" && detail.assigneeId === null);
   const assignedElsewhere = Boolean(detail?.assigneeId && detail.assigneeId !== agentId);
+  const sharedInbox = entry.marketId === "bd" && detail?.markers !== undefined;
   const allowWorkflowAction = manageEnabled && !locked && !assignedElsewhere;
+  const allowTeamAction = manageEnabled && !locked && (sharedInbox || !assignedElsewhere);
+  const markers = detail?.markers;
+  const setMarkers = (patch: SupportMarkers) => {
+    if (!sharedInbox || !allowTeamAction || !markers || detail?.revision === undefined) return;
+    act({ action: "setMarkers", markers: { ...markers, ...patch }, expectedRevision: detail.revision });
+  };
   const modeEnabled = mode === "reply" ? replyEnabled : manageEnabled;
-  const allowCompose = Boolean(detail && modeEnabled && !assignedElsewhere && (mode === "note" || detail.status !== "RESOLVED"));
+  const allowCompose = Boolean(detail && modeEnabled && (sharedInbox || !assignedElsewhere) && (mode === "note" || detail.status !== "RESOLVED"));
   const canSend = Boolean(draft.trim() || (mode === "reply" && attachmentDraft));
   const voiceSupported = voiceNotesEnabled && typeof window !== "undefined" && window.isSecureContext
     && typeof navigator.mediaDevices?.getUserMedia === "function" && Boolean(voiceMime());
@@ -576,6 +630,23 @@ function CaseView({
       },
     },
   ];
+  if (sharedInbox && markers && manageEnabled) {
+    const folder = markers.folder ?? "inbox";
+    caseActions.push(
+      { label: t("workspace.supportInbox.team.markers") + " · " + t("workspace.supportInbox.assign"), onSelect: () => {
+        setProfileOpen(true);
+        requestAnimationFrame(() => document.getElementById("team-lead")?.focus());
+      } },
+      { label: "★ " + t(markers.followUp ? "workspace.supportInbox.team.removeFollowUp" : "workspace.supportInbox.team.followUp"),
+        disabled: !allowTeamAction, onSelect: () => setMarkers({ followUp: !markers.followUp }) },
+      { label: t(markers.flagged ? "workspace.supportInbox.team.unflag" : "workspace.supportInbox.team.flag"),
+        disabled: !allowTeamAction, onSelect: () => setMarkers({ flagged: !markers.flagged }) },
+    );
+    if (folder !== "inbox") caseActions.push({ label: t("workspace.supportInbox.team.restore"), disabled: !allowTeamAction, onSelect: () => setMarkers({ folder: "inbox" }) });
+    if (folder !== "done") caseActions.push({ label: t("workspace.supportInbox.team.moveDone"), disabled: !allowTeamAction, onSelect: () => setMarkers({ folder: "done" }) });
+    if (folder !== "spam") caseActions.push({ label: t("workspace.supportInbox.team.moveSpam"), disabled: !allowTeamAction, onSelect: () => setMarkers({ folder: "spam" }) });
+    if (folder !== "trash") caseActions.push({ label: t("workspace.supportInbox.team.moveTrash"), disabled: !allowTeamAction, onSelect: () => setMarkers({ folder: "trash" }) });
+  }
   if (canClaim) caseActions.push({ label: t("workspace.supportInbox.claim"), disabled: !allowWorkflowAction, onSelect: () => act({ action: "claim" }) });
   if (detail?.status === "RESOLVED") {
     caseActions.push({ label: t("workspace.interface.reopen_a886d1d"), disabled: !allowWorkflowAction, onSelect: () => changeStatus("reopen") });
@@ -674,7 +745,7 @@ function CaseView({
             <h1 ref={heading} tabIndex={-1}>
               <span className="ellipsis">{name}</span>
             </h1>
-            <p className="ellipsis">{headingDetails.filter(Boolean).join(" · ")}</p>
+            <p className="ellipsis">{[detail?.assigneeName && t("workspace.supportInbox.team.owner") + " · " + detail.assigneeName, ...headingDetails].filter(Boolean).join(" · ")}</p>
           </div>
           <div ref={setCallToolbar} className={styles.headerCalls} />
           <button
@@ -807,7 +878,7 @@ function CaseView({
                   const prevTime = previous ? new Date(previous.createdAt).getTime() : NaN;
                   const newDay = Number.isFinite(time) && !sameDay(time, prevTime);
                   const author = staffReplyAuthor(item);
-                  const showAuthor = newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility ||
+                  const showAuthor = Boolean(author) || newDay || !previous || previous.role !== item.role || previous.visibility !== item.visibility ||
                     staffReplyAuthor(previous) !== author || time - prevTime > 5 * 60_000;
                   const isInternal = item.visibility === "INTERNAL" && item.role !== "SYSTEM";
                   const senderName = item.role === "CUSTOMER" ? name : isInternal ? t("workspace.supportInbox.internalNote") : author ?? supportTitle(t);
@@ -854,7 +925,7 @@ function CaseView({
                             {item.attachment && <CaseAttachment entry={entry} item={item.attachment} />}
                             {item.role === "AGENT" && item.visibility === "PUBLIC" && item.delivery && (
                               <small className={"msg-meta" + (item.delivery === "delivered" ? " read" : "")}>
-                                {t(
+                                {item.sequence !== undefined && item.sequence <= (detail.customerRead ?? 0) ? t("workspace.supportInbox.team.seen") : t(
                                   item.delivery === "delivered"
                                     ? "messaging.interface.delivered_9061156"
                                     : item.delivery === "bridged"
@@ -899,7 +970,7 @@ function CaseView({
                 {!allowCompose && (
                   <div className={styles.composeNotice}>
                     <p role="status" className="muted">
-                      {t(!modeEnabled ? "workspace.supportInbox.actionUnavailable" : assignedElsewhere ? "workspace.supportInbox.replyAssigned" : "workspace.supportInbox.replyResolved")}
+                      {t(!modeEnabled ? "workspace.supportInbox.actionUnavailable" : assignedElsewhere && !sharedInbox ? "workspace.supportInbox.replyAssigned" : "workspace.supportInbox.replyResolved")}
                     </p>
                     {detail.status === "RESOLVED" && allowWorkflowAction && (
                       <button type="button" className="btn" onClick={() => changeStatus("reopen")}>
@@ -1044,6 +1115,34 @@ function CaseView({
               )}
               {detail && (
                 <>
+                  {sharedInbox && markers && (
+                    <section className={styles.markerPanel} aria-label={t("workspace.supportInbox.team.markers")}>
+                      <strong>{t("workspace.supportInbox.team.markers")}</strong>
+                      <label htmlFor="team-lead">{t("workspace.supportInbox.team.leadStage")}</label>
+                      <select id="team-lead" className="input" disabled={!allowTeamAction} value={markers.lead ?? "intake"}
+                        onChange={(event) => setMarkers({ lead: event.target.value as SupportMarkers["lead"] })}>
+                        {leads.map((key) => <option key={key} value={key}>{t(`workspace.supportInbox.team.${key}`)}</option>)}
+                      </select>
+                      <label htmlFor="team-order">{t("workspace.supportInbox.team.orderMarker")}</label>
+                      <select id="team-order" className="input" disabled={!allowTeamAction} value={markers.order ?? ""}
+                        onChange={(event) => setMarkers({ order: (event.target.value || undefined) as SupportMarkers["order"] })}>
+                        <option value="">{t("workspace.supportInbox.team.selectMarker")}</option>
+                        {orderStages.map((key) => <option key={key} value={key}>{t(`workspace.supportInbox.team.${key}`)}</option>)}
+                      </select>
+                      <small className="muted">{t("workspace.supportInbox.team.staffOnly")}</small>
+                      <div className={styles.workflowButtons}>
+                        <button type="button" className="btn" disabled={!allowTeamAction} aria-pressed={!!markers.followUp}
+                          onClick={() => setMarkers({ followUp: !markers.followUp })}>★ {t("workspace.supportInbox.team.followUp")}</button>
+                        <button type="button" className="btn" disabled={!allowTeamAction} aria-pressed={!!markers.flagged}
+                          onClick={() => setMarkers({ flagged: !markers.flagged })}>⚑ {t("workspace.supportInbox.team.flagged")}</button>
+                      </div>
+                      <select aria-label={t("workspace.supportInbox.conversations")} className="input" disabled={!allowTeamAction} value={markers.folder ?? "inbox"}
+                        onChange={(event) => setMarkers({ folder: event.target.value as SupportMarkers["folder"] })}>
+                        <option value="inbox">{t("workspace.supportInbox.team.restore")}</option>
+                        {(["done", "spam", "trash"] as const).map((key) => <option key={key} value={key}>{t(`workspace.supportInbox.team.${key}`)}</option>)}
+                      </select>
+                    </section>
+                  )}
                   <div className={styles.profileSection}>
                     <small className="muted">
                       {t(detail.assigneeId === agentId ? "workspace.supportInbox.assignedToYou" : detail.assigneeId ? "workspace.supportInbox.assigned" : "workspace.supportInbox.unassigned")}
@@ -1072,12 +1171,12 @@ function CaseView({
                         </>
                       )}
                     </div>
-                    {manageEnabled && !assignedElsewhere && detail.status !== "RESOLVED" && detail.assignableStaff?.some((staff) => staff.id !== agentId) && (
+                    {manageEnabled && (sharedInbox || !assignedElsewhere) && detail.status !== "RESOLVED" && detail.assignableStaff?.some((staff) => staff.id !== detail.assigneeId && (staff.id !== agentId || assignedElsewhere)) && (
                       <form
                         className={styles.profileForm}
                         onSubmit={(event) => {
                           event.preventDefault();
-                          if (assignTo && allowWorkflowAction) act({ action: "assign", assignTo, expectedRevision: detail.revision });
+                          if (assignTo && allowTeamAction) act({ action: "assign", assignTo, expectedRevision: detail.revision });
                         }}
                       >
                         <label htmlFor="griip-support-assignee">{t("workspace.supportInbox.assignTo")}</label>
@@ -1085,7 +1184,7 @@ function CaseView({
                           <select id="griip-support-assignee" className="input grow" value={assignTo} disabled={locked} onChange={(event) => setAssignTo(event.target.value)}>
                             <option value="">{t("workspace.supportInbox.staff")}</option>
                             {detail.assignableStaff
-                              .filter((staff) => staff.id !== agentId)
+                              .filter((staff) => staff.id !== detail.assigneeId && (staff.id !== agentId || assignedElsewhere))
                               .map((staff) => (
                                 <option key={staff.id} value={staff.id}>
                                   {staff.name}
@@ -1104,7 +1203,7 @@ function CaseView({
                       className={styles.profileForm}
                       onSubmit={(event) => {
                         event.preventDefault();
-                        if (allowWorkflowAction && labelsDraft !== null) saveLabels();
+                        if (allowTeamAction && labelsDraft !== null) saveLabels();
                       }}
                     >
                       <label htmlFor="griip-support-labels">{t("workspace.supportInbox.staffLabels")}</label>
@@ -1123,11 +1222,11 @@ function CaseView({
                           className="input grow"
                           value={labelsDraft ?? detail.labels.join(", ")}
                           placeholder={t("workspace.supportInbox.labelsPlaceholder")}
-                          disabled={!allowWorkflowAction}
+                          disabled={!allowTeamAction}
                           maxLength={272}
                           onChange={(event) => setLabelsDraft(event.target.value)}
                         />
-                        <button type="submit" className="btn" disabled={!allowWorkflowAction || labelsDraft === null}>
+                        <button type="submit" className="btn" disabled={!allowTeamAction || labelsDraft === null}>
                           {t("common.actions.save")}
                         </button>
                       </div>

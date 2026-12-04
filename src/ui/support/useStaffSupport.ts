@@ -15,7 +15,7 @@ import {
 
 const POLL_MS = 25_000;
 const INBOX_POLL_MS = 6_000;
-export const isUnreadForStaff = (item: SupportCase, agentId: string) => Boolean(item.unread && (!item.assigneeId || item.assigneeId === agentId));
+export const isUnreadForStaff = (item: SupportCase, agentId: string) => Boolean(item.unread && (!item.markers?.folder || item.markers.folder === "inbox") && (!item.assigneeId || item.assigneeId === agentId));
 export function useStaffSupport(inInbox: boolean) {
   const engine = useEngine();
   const enabled = useOrbit((s) => s.server?.features.includes(GRIIPBUDDY_SUPPORT_FEATURE));

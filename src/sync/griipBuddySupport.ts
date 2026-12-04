@@ -18,6 +18,14 @@ const attachment = z.object({
   size: z.number().int().positive().max(SUPPORT_ATTACHMENT_LIMIT),
   name: z.string(),
 });
+const supportMarkers = z.strictObject({
+  folder: z.enum(["inbox", "done", "spam", "trash"]).optional(),
+  followUp: z.boolean().optional(),
+  flagged: z.boolean().optional(),
+  lead: z.enum(["intake", "interested", "qualified", "converted", "lost"]).optional(),
+  order: z.enum(["placed", "accepted", "processing", "shipped", "delivered", "cancelled", "returned"]).optional(),
+});
+export type SupportMarkers = z.infer<typeof supportMarkers>;
 const marketCases = z.object({
   cases: z.array(
     z.object({
@@ -40,6 +48,8 @@ const marketCases = z.object({
       lastMessage: z.object({ text: z.string(), role: z.enum(["CUSTOMER", "AGENT"]) }).optional(),
       customer: z.object({ displayName: z.string(), maskedContact: z.string().optional() }).optional(),
       labels: z.array(z.string()).optional(),
+      markers: supportMarkers.optional(),
+      customerRead: z.number().int().nonnegative().optional(),
     }),
   ),
 });
@@ -115,6 +125,7 @@ export type SupportAction =
   | { action: "note"; text: string }
   | { action: "claim" }
   | { action: "assign"; assignTo: string; expectedRevision?: number }
+  | { action: "setMarkers"; markers: SupportMarkers; expectedRevision: number }
   | { action: "setLabels"; labels: string[]; expectedRevision?: number }
   | { action: "waiting" | "resolve" | "reopen"; expectedRevision?: number };
 export type SupportActionEvent = SupportAction & { eventId: string };
@@ -171,7 +182,7 @@ export function mergeSupportPage(current: SupportDetail | null, next: SupportDet
   const messages = [...byId.values()].sort((a, b) =>
     a.sequence !== undefined && b.sequence !== undefined ? a.sequence - b.sequence : new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
   );
-  return { ...latest, before: earlier || (nextStart ?? Infinity) < (currentStart ?? Infinity) ? next.before : current.before, messages };
+  return { ...latest, customerRead: Math.max(current.customerRead ?? 0, next.customerRead ?? 0), before: earlier || (nextStart ?? Infinity) < (currentStart ?? Infinity) ? next.before : current.before, messages };
 }
 
 export function supportMarkets(engine: Engine, signal?: AbortSignal) {

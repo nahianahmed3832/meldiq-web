@@ -579,3 +579,42 @@
     padding: 0 10px 10px;
   }
 }
+
+.filters .folderFilter {
+  flex: 1 1 100%;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.rowContent .owner {
+  color: var(--accent-text);
+  font-weight: 600;
+  margin-block-start: 3px;
+}
+.rowContent .badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block-start: 4px;
+}
+.badges > span,
+.markerPanel button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.badges > span {
+  padding: 2px 6px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.markerPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding-block: 12px;
+  text-align: start;
+  font-size: var(--fs-sm);
+  border-block-start: 1px solid var(--panel-ring);
+}
+.markerPanel select { width: 100%; min-width: 0; }
+.markerPanel label { color: var(--text-3); }
